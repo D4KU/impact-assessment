@@ -50,36 +50,27 @@ To try the correction loop: in the Organisation tab add "Royal Philips is also a
 
 ## Develop on the host
 
-Needs Node 22 or newer and pnpm 11 (`corepack enable`).
+Needs Node 22 or newer, pnpm 11 (`corepack enable`) and Docker Desktop. Only Postgres runs in Docker; the API and the UI run on the host with hot reload.
+
+First time (creates `.env`, installs, starts Postgres and waits until it is healthy, pushes the schema, loads the regulations, builds the demo state):
 
 ```bash
-cp .env.example .env
+pnpm setup:dev
 ```
 
-```bash
-pnpm install
-```
-
-```bash
-pnpm db:up
-```
-
-```bash
-pnpm db:push
-```
-
-```bash
-pnpm db:seed
-```
+Then, every time:
 
 ```bash
 pnpm dev
 ```
 
-UI on http://localhost:5173, API on http://localhost:3001, both with hot reload. On Windows use `copy .env.example .env` for the first step.
+UI on http://localhost:5173, API on http://localhost:3001. `pnpm setup:dev` stops the Docker `api` and `web` containers if they are running, since they would hold the same ports and database. It is safe to run again.
 
 | Command | What it does |
 |---|---|
+| `pnpm setup:dev --no-demo` | Same as setup, without the demo state (faster) |
+| `pnpm db:up` | Starts Postgres only and waits until it is healthy |
+| `pnpm db:reset` | Wipes the database, then runs the whole setup again |
 | `pnpm demo:prepare` | Resets the organisation and rebuilds the demo state through the same services the UI calls |
 | `pnpm typecheck` | Type-checks every package |
 | `pnpm ingest` | Re-parses the regulations from the saved EUR-Lex HTML into `data/regulations/*.json` |
