@@ -73,6 +73,9 @@ UI on http://localhost:5173, API on http://localhost:3001. `pnpm setup:dev` stop
 | `pnpm db:reset` | Wipes the database, then runs the whole setup again |
 | `pnpm demo:prepare` | Resets the organisation and rebuilds the demo state through the same services the UI calls |
 | `pnpm typecheck` | Type-checks every package |
+| `pnpm check` | Typecheck, unit tests, leak check and smoke test (the smoke test needs Docker). `pnpm check:fast` leaves the smoke test out |
+| `pnpm test` | Unit tests (vitest) |
+| `pnpm smoke` | Runs the whole pipeline on the mock against a throwaway database and compares the verdicts with `scripts/smoke-baseline.json` (`--update` records a new baseline) |
 | `pnpm ingest` | Re-parses the regulations from the saved EUR-Lex HTML into `data/regulations/*.json` |
 | `pnpm eval:leakcheck` | Fails if wording from the reference Excel appears in prompts, mock, schemas or sample data |
 | `pnpm eval` | Compares applicability with the reference Excel; prints totals, writes `eval/out/` |
@@ -113,6 +116,7 @@ apps/web          React UI: regulation library, reader, Organisation / Check / H
 packages/db       Prisma schema, seed, EUR-Lex ingestion
 packages/shared   zod schemas of every model answer
 packages/eval     leak check and comparison with the reference Excel
+scripts           setup, smoke test and check (Node scripts); the smoke test's recorded baseline
 data/regulations  EU AI Act and EU MDR as parsed trees
 data/public       public snapshot of Philips' structure, with sources
 data/demo-docs    four illustrative internal documents (marked as such)
@@ -123,10 +127,9 @@ eval/reference    the reference Excel (never copied into an image)
 ## Known limits
 
 - No model has run; verdicts are heuristics. They show the workflow, not a legal assessment.
-- Tested on macOS with Docker Desktop. Not yet run on Windows.
 - Upload takes text and Markdown, not PDF or Word.
 - No login. The user chosen in the top bar decides what is shown and allowed (David sees everything; Anita Rao, Juan Ortega and Peter Novak see only their own function), but anyone can pick any user, so this is a view, not security.
 - The app sends no messages. It drafts the message to a function owner; you copy it into your own mail.
 - Functions and processes are decided once per article and set of functions, and the answer is reused for every unit that is organised the same way and on every re-check. It is asked again only when the prompt version or the model changes.
-- No automated tests.
+- Automated tests cover the mock provider, the keyword and role logic and the comparison rules (unit tests), and the whole pipeline on the mock (smoke test). Nothing tests the UI, and nothing has tested a real model.
 - Whether an article's addressee matches the company is decided by the model from the stated facts, no longer by a code rule. With the mock this is exact; with a small local model it is the step most likely to need prompt work.

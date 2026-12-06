@@ -6,6 +6,11 @@
   "scripts": {
     "dev": "turbo run dev",
     "typecheck": "turbo run typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "smoke": "node scripts/smoke.mjs",
+    "check": "node scripts/check.mjs",
+    "check:fast": "node scripts/check.mjs --fast",
     "build": "turbo run build",
     "setup:dev": "node scripts/setup-dev.mjs",
     "db:up": "docker compose up -d --wait postgres",
@@ -22,6 +27,7 @@
   },
   "devDependencies": {
     "turbo": "^2.3.0",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "vitest": "^3.2.0"
   }
 }

@@ -20,21 +20,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadReference, REPO_ROOT } from "./reference";
+import { isDev, referenceVerdict, type V } from "./verdict";
 
 const arg = (name: string, fallback: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=").slice(1).join("=") ?? fallback;
 const API = arg("api", process.env.API_URL ?? "http://localhost:3001/api");
 const regulationId = arg("regulation", "eu-ai-act");
-
-type V = "A" | "NA" | "other";
-/** Maps the Excel's wording to a verdict. Anything that is neither a clear yes nor a clear no is "other". */
-function referenceVerdict(raw: string): V {
-  const t = raw.trim().toLowerCase();
-  if (/^(n\/?a|na|no|not applicable|non[- ]applicable|not)\b/.test(t)) return "NA";
-  if (/^(a|yes|applicable|partially|partly|in part)\b/.test(t)) return "A";
-  return "other";
-}
-/** Deterministic split: about a third of the articles are for development, the rest are held out. */
-const isDev = (label: string) => [...label].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 997, 7) % 3 === 0;
 
 const get = async (path: string): Promise<any> => {
   const res = await fetch(`${API}${path}`);
