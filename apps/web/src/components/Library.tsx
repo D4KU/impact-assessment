@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { BookOpen, Check, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import type { ArticleStatus, Letter, TocNode } from "../api";
 import { useApp, useRegulations, useStatus, useToc } from "../hooks";
 import { cx } from "./ui";
@@ -15,7 +15,7 @@ export function LetterBadge({ letter }: { letter: Letter }) {
 }
 
 /** Left column: the regulation library, and under the selected regulation its table of contents with verdicts. */
-export function Library() {
+export function Library({ readerOpen, onToggleReader }: { readerOpen: boolean; onToggleReader: () => void }) {
   const app = useApp();
   const regs = useRegulations().data ?? [];
   const toc = useToc(app.regId).data ?? [];
@@ -118,7 +118,12 @@ export function Library() {
       </div>
       <div className="flex items-center justify-between px-3 pb-1 pt-2.5">
         <span className="eyebrow">Table of contents</span>
-        {filter && <button className="text-[11.5px] text-ink-2 underline" onClick={() => setFilter(null)}>Clear filter</button>}
+        <span className="flex items-center gap-2">
+          {filter && <button className="text-[11.5px] text-ink-2 underline" onClick={() => setFilter(null)}>Clear filter</button>}
+          <button className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11.5px] text-ink-2 hover:bg-panel-2 hover:text-ink" title={readerOpen ? "Hide the article text" : "Show the article text"} onClick={onToggleReader}>
+            <BookOpen size={13} /> {readerOpen ? "Hide article" : "Show article"}
+          </button>
+        </span>
       </div>
       <div className="scroll min-h-0 flex-1 pb-2">{(children.get(null) ?? []).map((n) => row(n, 0))}</div>
       {c && (

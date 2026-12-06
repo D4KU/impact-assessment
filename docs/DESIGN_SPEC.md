@@ -50,7 +50,7 @@ You also clarified "mock-up": the whole system with every prompt built in, and o
 | D29 | A re-check that changes any verdict withdraws the article's verification | Keeping it | A verification covers what the person saw |
 | D30 | Gaps in the process catalogue are stated in the reason of the function node | Raising them as open questions | A question should be answerable with a company fact. A missing process is fixed in the catalogue |
 | D31 | The UI's default port is 8088 | 8080 | 8080 was already taken on this machine |
-| D32 | The article text is hidden on the Organisation tab and can be collapsed elsewhere | Three fixed columns | The organisation needs the width; the regulation stays one click away on the left |
+| D32 | The article text is shown on every tab and can be collapsed from the table-of-contents header | Three fixed columns | The layout does not jump when switching tabs; with the reader collapsed the organisation gets the whole width |
 
 ### 0.4 Not done, not verified
 

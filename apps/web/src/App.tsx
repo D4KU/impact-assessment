@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, Cpu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronDown, Cpu } from "lucide-react";
 import { useApp, useMe, useMeta, useQuestions, useRegulations, useStatus, type Tab } from "./hooks";
 import { cx } from "./components/ui";
 import { Library } from "./components/Library";
@@ -42,9 +42,9 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <TopBar onModel={() => setModelOpen(true)} />
+      <TopBar onModel={() => setModelOpen(true)} tab={tab} owner={owner} openQuestions={openQuestions} />
       <div className="flex min-h-0 flex-1">
-        <aside style={{ width: libW }} className="flex max-w-[40vw] shrink-0 flex-col border-r border-line bg-panel"><Library /></aside>
+        <aside style={{ width: libW }} className="flex max-w-[40vw] shrink-0 flex-col border-r border-line bg-panel"><Library readerOpen={readerOpen} onToggleReader={() => setReaderOpen((o) => !o)} /></aside>
         <ResizeHandle value={libW} onChange={setLibW} min={200} max={() => Math.max(200, Math.min(520, window.innerWidth - (showReader ? rightW + 260 : 340)))} defaultValue={300} />
         {showReader && (
           <>
@@ -53,15 +53,6 @@ export function App() {
           </>
         )}
         <section style={showReader ? { width: rightW } : undefined} className={cx("flex min-w-0 flex-col", showReader ? "max-w-[75vw] shrink-0" : "flex-1")}>
-          <div className="flex items-center gap-1 border-b border-line px-3 pt-2">
-            <button className="mb-1.5 mr-1 rounded p-1 text-ink-2 hover:bg-panel-2" title={readerOpen ? "Hide the article text" : "Show the article text"} onClick={() => setReaderOpen((o) => !o)}>
-              {readerOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
-            </button>
-            {!owner && <TabButton id="org" n={1} label="Organisation" active={tab === "org"} />}
-            <TabButton id="check" n={owner ? 1 : 2} label="Check" active={tab === "check"} />
-            <TabButton id="questions" n={owner ? 2 : 3} label="Questions" count={openQuestions} active={tab === "questions"} />
-            <TabButton id="handoff" n={owner ? 3 : 4} label="Hand-off" active={tab === "handoff"} />
-          </div>
           {owner && (
             <div className="border-b border-line bg-lav-soft px-4 py-1.5 text-[12.5px]">
               {me.functions.length
@@ -85,15 +76,15 @@ export function App() {
 function TabButton({ id, n, label, count = 0, active }: { id: Tab; n: number; label: string; count?: number; active: boolean }) {
   const app = useApp();
   return (
-    <button onClick={() => app.setTab(id)} className={cx("-mb-px flex items-center gap-2 border-b-2 px-3 pb-2 pt-1.5 text-[13.5px]", active ? "border-ink text-ink" : "border-transparent text-ink-2 hover:text-ink")}>
-      <span className={cx("mono flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10.5px]", active ? "bg-ink text-white" : "bg-panel-2 text-ink-2")}>{n}</span>
+    <button onClick={() => app.setTab(id)} className={cx("flex h-full items-center gap-2 border-b-2 px-3 pt-0.5 text-[13.5px]", active ? "border-white text-white" : "border-transparent text-white/60 hover:text-white")}>
+      <span className={cx("mono flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10.5px]", active ? "bg-white text-ink" : "bg-white/15 text-white/70")}>{n}</span>
       {label}
       {count > 0 && <span className="mono rounded-full bg-lav px-1.5 text-[10px] text-ink" title={`${count} open`}>{count}</span>}
     </button>
   );
 }
 
-function TopBar({ onModel }: { onModel: () => void }) {
+function TopBar({ onModel, tab, owner, openQuestions }: { onModel: () => void; tab: Tab; owner: boolean; openQuestions: number }) {
   const app = useApp();
   const meta = useMeta().data;
   const regs = useRegulations().data;
@@ -103,12 +94,18 @@ function TopBar({ onModel }: { onModel: () => void }) {
   const me = meta?.personas.find((p) => p.id === uid);
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-5 bg-ink px-4 text-white">
-      <div className="flex items-baseline gap-2.5">
+    <header className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-5 bg-ink px-4 text-white">
+      <div className="flex min-w-0 items-baseline gap-2.5">
         <span className="mono text-[13px] tracking-[0.22em]">HLIA</span>
-        <span className="text-[12.5px] text-white/60">High-Level Impact Assessment{reg ? ` · ${reg.shortTitle}` : ""}</span>
+        <span className="hidden text-[12.5px] text-white/60 xl:inline">High-Level Impact Assessment{reg ? ` · ${reg.shortTitle}` : ""}</span>
       </div>
-      <div className="flex-1" />
+      <nav className="flex h-full items-stretch gap-1 self-stretch">
+        {!owner && <TabButton id="org" n={1} label="Organisation" active={tab === "org"} />}
+        <TabButton id="check" n={owner ? 1 : 2} label="Check" active={tab === "check"} />
+        <TabButton id="questions" n={owner ? 2 : 3} label="Questions" count={openQuestions} active={tab === "questions"} />
+        <TabButton id="handoff" n={owner ? 3 : 4} label="Hand-off" active={tab === "handoff"} />
+      </nav>
+      <div className="flex items-center justify-end gap-5">
       <button onClick={onModel} className="mono flex h-7 items-center gap-1.5 rounded-[6px] border border-white/30 px-2 text-[10.5px] uppercase tracking-wide text-white/85 hover:border-pink hover:text-pink" title="Model provider, prompts and recent calls">
         <Cpu size={12} /> {meta ? (meta.provider === "mock" ? "Mock model" : `${meta.provider} · ${meta.model}`) : "…"}
       </button>
@@ -128,6 +125,7 @@ function TopBar({ onModel }: { onModel: () => void }) {
             ))}
           </div>
         )}
+      </div>
       </div>
     </header>
   );
