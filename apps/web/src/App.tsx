@@ -19,7 +19,8 @@ export function App() {
   const owner = !!me && !me.lead;
   // a function owner has no Organisation tab
   const tab: Tab = owner && app.tab === "org" ? "check" : app.tab;
-  const showReader = readerOpen && tab !== "org";
+  // the article text stays in place on every tab, so the layout does not jump when switching tabs
+  const showReader = readerOpen;
   const scoped = !!useRegulations().data?.find((r) => r.id === app.regId)?.scoped;
   const openQuestions = (useQuestions(app.regId, scoped).data ?? []).filter((q) => !q.answer).length;
   // a run raises questions while nobody clicks anything: fetch them again when it starts, pauses or ends
@@ -35,11 +36,9 @@ export function App() {
         {showReader && <main className="scroll min-w-0 flex-1 border-r border-line"><Reader /></main>}
         <section className={cx("flex min-w-0 flex-col", showReader ? "w-[600px] shrink-0" : "flex-1")}>
           <div className="flex items-center gap-1 border-b border-line px-3 pt-2">
-            {tab !== "org" && (
-              <button className="mb-1.5 mr-1 rounded p-1 text-ink-2 hover:bg-panel-2" title={readerOpen ? "Hide the article text" : "Show the article text"} onClick={() => setReaderOpen((o) => !o)}>
-                {readerOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
-              </button>
-            )}
+            <button className="mb-1.5 mr-1 rounded p-1 text-ink-2 hover:bg-panel-2" title={readerOpen ? "Hide the article text" : "Show the article text"} onClick={() => setReaderOpen((o) => !o)}>
+              {readerOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+            </button>
             {!owner && <TabButton id="org" n={1} label="Organisation" active={tab === "org"} />}
             <TabButton id="check" n={owner ? 1 : 2} label="Check" active={tab === "check"} />
             <TabButton id="questions" n={owner ? 2 : 3} label="Questions" count={openQuestions} active={tab === "questions"} />

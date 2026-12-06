@@ -106,7 +106,7 @@ function Loaded({ org }: { org: Org }) {
   };
 
   return (
-    <div className="p-5">
+    <div className="@container p-5">
       <div className="flex flex-wrap items-center gap-3 pb-4">
         <div>
           <div className="eyebrow">Organisation</div>
@@ -125,14 +125,19 @@ function Loaded({ org }: { org: Org }) {
       </div>
       <ErrorNote error={scope.error ?? acceptAll.error} />
 
-      <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-5">
+      {/* Two columns when there is room; one column (structure, detail, documents) beside the article text. */}
+      <div className="grid grid-cols-1 gap-5 @min-[860px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @min-[860px]:grid-rows-[auto_1fr]">
         <div>
           <SectionTitle right={<span className="text-[12px] text-ink-2">{scoped.length} business units in scope · tick a segment to scope all its units</span>}>Structure</SectionTitle>
           <div className="rounded-[10px] border border-line">{row(company, 0)}</div>
+        </div>
+        <div className="@min-[860px]:col-start-2 @min-[860px]:row-span-2 @min-[860px]:row-start-1">
+          <Detail org={org} unit={selected} />
+        </div>
+        <div className="-mt-5 @min-[860px]:col-start-1 @min-[860px]:row-start-2">
           <Documents org={org} />
           <Catalogue org={org} />
         </div>
-        <Detail org={org} unit={selected} />
       </div>
     </div>
   );

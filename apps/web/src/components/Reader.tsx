@@ -13,7 +13,7 @@ export function Reader() {
     return (
       <div className="p-8">
         <Empty title={reg ? reg.title : "Select a regulation"}>
-          Pick an article in the table of contents. Its text appears here, and the check for it on the right.
+          Pick an article in the table of contents. Its text appears here{app.tab === "org" ? "." : ", and the check for it on the right."}
         </Empty>
       </div>
     );
