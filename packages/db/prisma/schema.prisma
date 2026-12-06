@@ -1,0 +1,190 @@
+// High-Level Impact Assessment: data model (spec section 10.4)
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "linux-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------- regulation
+
+model Regulation {
+  id         String    @id // e.g. "eu-ai-act"
+  title      String
+  shortTitle String
+  celex      String
+  sourceUrl  String
+  order      Int       @default(0)
+  nodes      RegNode[]
+}
+
+model RegNode {
+  id           String     @id // e.g. "eu-ai-act:art_10"
+  regulationId String
+  regulation   Regulation @relation(fields: [regulationId], references: [id], onDelete: Cascade)
+  parentId     String?
+  kind         String // chapter | section | article | annex
+  number       String // "III", "1", "10", "IV"
+  label        String // "Article 10"
+  title        String
+  text         String
+  order        Int
+
+  @@index([regulationId, order])
+}
+
+// ---------------------------------------------------------------- organisation
+
+model OrgUnit {
+  id       String  @id
+  parentId String?
+  kind     String // company | segment | business | unit | group | product_line
+  name     String
+  note     String  @default("")
+  inScope  Boolean @default(false)
+  status   String  @default("confirmed") // proposed | confirmed
+  source   Json // { type: public|document|manual, ref, quote?, confidence? }
+  order    Int     @default(0)
+}
+
+// A function as it exists inside one unit (or inside the group functions node).
+model OrgFunction {
+  id        String @id
+  unitId    String
+  key       String // normalised function type: rd, ra, quality, legal, ...
+  name      String
+  ownerName String @default("")
+  status    String @default("confirmed")
+  source    Json
+  order     Int    @default(0)
+
+  @@unique([unitId, key])
+}
+
+// Company-wide process catalogue. A process belongs to a function type (key).
+model Process {
+  id               String @id // process code, e.g. "PD-03"
+  name             String
+  group            String @default("")
+  description      String @default("")
+  ownerFunctionKey String
+  status           String @default("confirmed")
+  source           Json
+  order            Int    @default(0)
+}
+
+model Sop {
+  id        String @id // SOP code
+  title     String
+  processId String
+  status    String @default("confirmed")
+  source    Json
+}
+
+// A statement about the company. The only thing a verdict may cite.
+// A fact with a regulationId says how the company falls under that regulation (for example the roles it holds)
+// and is only given to checks of that regulation.
+model Fact {
+  id           String   @id // "F-01"
+  unitId       String? // null = company level
+  regulationId String? // null = holds for every regulation
+  statement    String
+  tags         String[] // derived annotations used by the mock provider only
+  status       String   @default("confirmed")
+  source       Json // { type: public|document|manual|answer|regulation, ref, quote?, basedOn?, editedBy? }
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Document {
+  id         String   @id @default(cuid())
+  name       String
+  text       String
+  uploadedBy String
+  createdAt  DateTime @default(now())
+}
+
+// ---------------------------------------------------------------- assessment
+
+// Once per regulation: the step that reads the scope and definition articles and states, as facts,
+// how the company falls under the regulation. The facts themselves are rows of Fact with this regulationId.
+model ScopeCheck {
+  regulationId   String   @id
+  openQuestions  Json     @default("[]")
+  provider       String
+  model          String
+  createdBy      String   @default("")
+  createdAt      DateTime @default(now())
+}
+
+model Run {
+  id             String    @id @default(cuid())
+  regulationId   String
+  status         String // running | paused | done | failed
+  mode           String    @default("all") // all | stale
+  total          Int
+  done           Int       @default(0)
+  provider       String
+  model          String
+  error          String?
+  startedBy      String    @default("") // starting a run confirms the facts it rests on
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+
+  @@index([regulationId, startedAt])
+}
+
+// One row per article and tree node. Model verdict and human decision side by side.
+model NodeVerdict {
+  id           String    @id @default(cuid())
+  regulationId String
+  regNodeId    String
+  key          String // "company" | "u:<unitId>" | "f:<functionId>" | "p:<functionId>:<processId>"
+  layer        String // company | unit | function | process
+  aiState      String // applies | not | needs_info | unchecked
+  aiBy         String    @default("model") // model | rule
+  aiReason     String    @default("")
+  citedFactIds String[]
+  confidence   String?
+  extra        Json      @default("{}") // lead, openQuestions, addressee, nature, landsIn
+  humanState   String?
+  humanBy      String?
+  humanAt      DateTime?
+  humanComment String?
+  stale        Boolean   @default(false)
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([regNodeId, key])
+  @@index([regulationId])
+}
+
+model ArticleReview {
+  regNodeId    String   @id
+  regulationId String
+  verifiedBy   String
+  verifiedAt   DateTime @default(now())
+}
+
+model LlmCall {
+  id            String   @id @default(cuid())
+  task          String
+  provider      String
+  model         String
+  promptVersion String
+  regNodeId     String?
+  system        String
+  prompt        String
+  output        Json
+  ok            Boolean
+  ms            Int
+  /// Set for steps whose answers are reused: a hash of provider, model, prompt version and the full prompt.
+  inputHash     String?
+  createdAt     DateTime @default(now())
+
+  @@index([regNodeId, createdAt])
+  @@index([inputHash])
+}

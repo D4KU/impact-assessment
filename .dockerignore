@@ -1,0 +1,11 @@
+# The reference Excel must never reach a container (spec section 8).
+eval
+docs
+**/node_modules
+**/dist
+.turbo
+.git
+.env
+data/regulations/source-*.html
+*.md
+!data/**/*.md

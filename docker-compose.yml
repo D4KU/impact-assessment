@@ -1,0 +1,62 @@
+# Whole stack:      docker compose up --build -d     then open http://localhost:8088
+# Database only:    docker compose up -d postgres    (for `pnpm dev` on the host)
+name: rematiq-hlia
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: rematiq
+      POSTGRES_PASSWORD: rematiq
+      POSTGRES_DB: hlia
+    ports:
+      - "5433:5432" # 5433 on the host, so a local Postgres on 5432 does not clash
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rematiq -d hlia"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://rematiq:rematiq@postgres:5432/hlia
+      API_PORT: "3001"
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_MODEL: ${LLM_MODEL:-mock-heuristics-v1}
+      # optional: another model for one step (empty means LLM_MODEL)
+      LLM_MODEL_COMPANY_CHECK: ${LLM_MODEL_COMPANY_CHECK:-}
+      LLM_MODEL_UNIT_CHECK: ${LLM_MODEL_UNIT_CHECK:-}
+      LLM_MODEL_BRANCH_CHECK: ${LLM_MODEL_BRANCH_CHECK:-}
+      LLM_MODEL_REGULATION_FACTS: ${LLM_MODEL_REGULATION_FACTS:-}
+      LLM_MODEL_ORG_EXTRACTION: ${LLM_MODEL_ORG_EXTRACTION:-}
+      LLM_MODEL_HANDOFF_SCOPE: ${LLM_MODEL_HANDOFF_SCOPE:-}
+      LLM_MODEL_NOTIFICATION: ${LLM_MODEL_NOTIFICATION:-}
+      MOCK_LATENCY_MS: ${MOCK_LATENCY_MS:-120}
+      RUN_CONCURRENCY: ${RUN_CONCURRENCY:-2}
+      # Ollama runs on the host (GPU access); the container reaches it through the Docker host gateway
+      OLLAMA_BASE_URL: ${OLLAMA_DOCKER_URL:-http://host.docker.internal:11434}
+      OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-16384}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${API_HOST_PORT:-3001}:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "${WEB_HOST_PORT:-8088}:80"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

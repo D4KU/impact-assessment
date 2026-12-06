@@ -1,0 +1,141 @@
+# High-Level Impact Assessment (HLIA)
+
+Prototype for the REMATIQ onsite challenge. Given a regulation and a company, it works out which articles concern the company, which business units, which functions and which processes, lets a person correct every step, and hands the result on: who has to look at what, and which SOPs go into the detailed assessment.
+
+The thinking behind it is in [docs/DESIGN_SPEC.md](docs/DESIGN_SPEC.md). Section 0 of that document says what is built and what is not; sections 0.5 and 0.6 say what was simplified after two reviews and why.
+
+**The model is mocked.** Every prompt, schema and model call is real and stored; the answers come from keyword heuristics until a model is switched on (see "Use a real model").
+
+## Run it with Docker (Windows, macOS, Linux)
+
+Needs Docker Desktop and nothing else. The commands are the same in PowerShell and in a Unix shell.
+
+```bash
+docker compose up --build -d
+```
+
+Then open http://localhost:8088. The first build takes a few minutes. The API creates its tables and loads the two regulations (EU AI Act, EU MDR) on start.
+
+On start the API brings the database to the current schema with `prisma db push --accept-data-loss`. After an update that changes the schema this can drop demo data; run `demo:prepare` again. That is acceptable for a prototype and would be migrations in a product.
+
+To fill the app with the demo state (Philips, four sample documents, Diagnosis & Treatment in scope, the facts on how Philips falls under the EU AI Act, all 126 articles checked):
+
+```bash
+docker compose exec api pnpm --filter api run demo:prepare
+```
+
+Stop it with:
+
+```bash
+docker compose down
+```
+
+Ports: UI 8088, API 3001, Postgres 5433. If one is taken, set `WEB_HOST_PORT` or `API_HOST_PORT` before `docker compose up`. `docker compose down -v` also deletes the database.
+
+## The demo path by hand
+
+1. **Organisation.** Type "Philips" and load the public structure. Read the four sample documents; the model's extractions arrive as proposals with the quoted passage. Accept them, tick *Diagnosis & Treatment* to put its six business units in scope, continue to the check. Nothing is locked; the check reads the organisation as it stands.
+2. **Check.** Let the model state how Philips falls under the regulation. The answer is a handful of plain facts ("is a provider through …", "is not a distributor"), shown once before the first run. They are kept in the Organisation tab, on the company, under "Under the EU AI Act": edit, remove or add one there if it is wrong. Then check all articles; verdicts tick into the table of contents. Starting the run is the sign-off.
+3. **Review.** Open an article. The first row gives the answer in words ("Applies to Royal Philips") with the reason and the facts it rests on. Below it the tree shows business units, functions and processes, each row with one line of reason. Click any row for its verdict: the cited facts and the confidence on the company and unit rows, what the decision was made from on function and process rows. Hover a row to exclude it or bring it back; deciding against the model asks for a short reason; revert returns to the model's verdict; "Check this branch" fills in what lies below a node you brought back. Verify the article when it is right.
+4. **Questions.** Open the Questions tab; the number on it counts the open ones. Answer one (for example the device class of Image Guided Therapy Devices). The answer becomes a company fact, the affected articles are marked, and the button "Re-check n · facts changed" updates only those. If the answer changes how the company falls under the regulation, the re-check works that out first.
+5. **Hand-off.** By function with owners, by process with SOPs, a project proposal for the detailed assessment, a drafted message per function owner to copy into your mail, and the Excel export.
+
+6. **Another user.** Switch to Anita Rao in the top bar. She owns R&D in Computed Tomography and sees only the articles, rows, questions and hand-off of that function, and can only decide on its rows.
+
+The chip "Mock model" in the top bar shows the seven prompts and the latest calls. "Model calls" on an article shows what was sent and what came back for that article.
+
+`pnpm demo:prepare --until=org` stops after the organisation, `--until=company` after the regulation facts, to show the later steps live.
+
+To try the correction loop: in the Organisation tab add "Royal Philips is also an importer" under "Under the EU AI Act", go back to Check, re-check, and Article 23 (obligations of importers) applies. Change it to "is not an importer" and it no longer does.
+
+## Develop on the host
+
+Needs Node 22 or newer and pnpm 11 (`corepack enable`).
+
+```bash
+cp .env.example .env
+```
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm db:up
+```
+
+```bash
+pnpm db:push
+```
+
+```bash
+pnpm db:seed
+```
+
+```bash
+pnpm dev
+```
+
+UI on http://localhost:5173, API on http://localhost:3001, both with hot reload. On Windows use `copy .env.example .env` for the first step.
+
+| Command | What it does |
+|---|---|
+| `pnpm demo:prepare` | Resets the organisation and rebuilds the demo state through the same services the UI calls |
+| `pnpm typecheck` | Type-checks every package |
+| `pnpm ingest` | Re-parses the regulations from the saved EUR-Lex HTML into `data/regulations/*.json` |
+| `pnpm eval:leakcheck` | Fails if wording from the reference Excel appears in prompts, mock, schemas or sample data |
+| `pnpm eval` | Compares applicability with the reference Excel; prints totals, writes `eval/out/` |
+
+## Use a real model
+
+The app talks to a model through one interface, `LlmProvider` in [apps/api/src/llm/types.ts](apps/api/src/llm/types.ts). Providers are registered in [apps/api/src/llm/index.ts](apps/api/src/llm/index.ts).
+
+**Ollama** is already registered. It has not been run yet, so expect prompt work on first contact. Install Ollama on the host (it needs the GPU, so it does not run in Docker), pull a model, then set in `.env`:
+
+```
+LLM_PROVIDER=ollama
+LLM_MODEL=<name of the pulled model>
+RUN_CONCURRENCY=1
+```
+
+A step can have its own model, for example a smaller one for the many decisions on functions and processes:
+
+```
+LLM_MODEL_BRANCH_CHECK=<name of a smaller model>
+```
+
+The steps are `ORG_EXTRACTION`, `REGULATION_FACTS`, `COMPANY_CHECK`, `UNIT_CHECK`, `BRANCH_CHECK`, `HANDOFF_SCOPE` and `NOTIFICATION`. To compare two set-ups, check all articles with each and run `pnpm eval` after each: the report in `eval/out/` carries the model in its name. The mock ignores these settings.
+
+Restart the API (`docker compose up -d` or `pnpm dev`). Containers reach Ollama at `host.docker.internal:11434`; on Linux, start Ollama with `OLLAMA_HOST=0.0.0.0`.
+
+**Another provider** (Claude, Azure OpenAI): add one file in `apps/api/src/llm/providers/` that implements `generate(request)`. The request carries the system prompt, the user prompt and the JSON schema of the expected answer. Register it with one line. Prompts live in `apps/api/src/llm/prompts/`, one file per step, each with a version string that is stored with every call.
+
+## The reference Excel
+
+The customer's example Excel is used for one thing: comparing results afterwards. It lives in `eval/reference/`, is excluded from every Docker build context by `.dockerignore`, and is opened only by `packages/eval`. Regulation text comes from EUR-Lex. Functions, processes and SOPs are an own, invented catalogue. Spec section 8 has the details, including what I looked at in the file while designing the export.
+
+## Layout
+
+```
+apps/api          Express API: services (org, regulation facts, article check, tree, run, review, hand-off, export) and the model layer
+apps/web          React UI: regulation library, reader, Organisation / Check / Hand-off
+packages/db       Prisma schema, seed, EUR-Lex ingestion
+packages/shared   zod schemas of every model answer
+packages/eval     leak check and comparison with the reference Excel
+data/regulations  EU AI Act and EU MDR as parsed trees
+data/public       public snapshot of Philips' structure, with sources
+data/demo-docs    four illustrative internal documents (marked as such)
+docs              design spec and source material
+eval/reference    the reference Excel (never copied into an image)
+```
+
+## Known limits
+
+- No model has run; verdicts are heuristics. They show the workflow, not a legal assessment.
+- Tested on macOS with Docker Desktop. Not yet run on Windows.
+- Upload takes text and Markdown, not PDF or Word.
+- No login. The user chosen in the top bar decides what is shown and allowed (David sees everything; Anita Rao, Juan Ortega and Peter Novak see only their own function), but anyone can pick any user, so this is a view, not security.
+- The app sends no messages. It drafts the message to a function owner; you copy it into your own mail.
+- Functions and processes are decided once per article and set of functions, and the answer is reused for every unit that is organised the same way and on every re-check. It is asked again only when the prompt version or the model changes.
+- No automated tests.
+- Whether an article's addressee matches the company is decided by the model from the stated facts, no longer by a code rule. With the mock this is exact; with a small local model it is the step most likely to need prompt work.

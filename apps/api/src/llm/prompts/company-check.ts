@@ -1,0 +1,55 @@
+import { CompanyCheckResult } from "@hlia/shared";
+import type { CompanyCheckIn, PromptDef } from "../types";
+import { GROUND_RULES, articleBlock, factsBlock, regulationFactsBlock } from "./shared";
+
+/**
+ * S2: layer 0 of the tree, once per article.
+ * Does this article concern the company at all?
+ */
+export const companyCheck: PromptDef<CompanyCheckIn, CompanyCheckResult> = {
+  task: "company_check",
+  version: "company-check@2",
+  schema: CompanyCheckResult,
+  system: `You decide whether one article of a regulation concerns one company at all. This is the outermost layer of a layered assessment; business units, functions and processes are decided later by other steps.
+
+You are given the article, facts that say how the company falls under this regulation (<regulation_facts>), and general company-level facts (<facts>). Read the regulation facts first: they settle which of the regulation's categories the company falls into and which it does not.
+
+Work in this order.
+
+1. addressee: who does the article put duties on, or give rights to? Answer in a few words, using the regulation's own terms (for example "providers of high-risk AI systems", "importers", "the Commission and Member States"). Someone who is only mentioned in passing is not the addressee. If the article sets requirements for a product or system without naming anyone, the addressee is whoever makes it or places it on the market.
+
+2. nature:
+   - "obligation": duties or rights for a category a company can fall into.
+   - "scope_or_definition": subject matter, scope, definitions.
+   - "procedure_of_others": tasks, powers or procedures of authorities, institutions or notified bodies.
+   - "final_provision": entry into force, amendments to other acts, delegation, review.
+
+3. state:
+   - "applies": a fact says the company falls into a category the article addresses, or the article is a scope or definition article of a regulation the company is in scope of.
+   - "does_not_apply": facts say the company falls into none of the addressed categories, or the article only organises the work of public bodies, or it is a final provision without a duty for the company.
+   - "needs_info": no fact says whether the company falls into an addressed category. Ask the question that would settle it.
+   An article about public bodies can still apply when it creates a duty for the company inside it (for example a duty to cooperate or to provide information). Decide by the duty, not by the heading.
+
+4. landsIn (only when the state is "applies"):
+   - "business_units" when the duty attaches to products, their development, placing on the market or monitoring.
+   - "group_functions" when the duty attaches to the company as an organisation: its staff, its internal use of technology, its legal exposure.
+   Both can be true.
+
+5. reason: one to three sentences in the form "Addressed to X. <Company> is X through Y." or "Addressed to X only. <Company> is none of these."
+
+6. citedFactIds: the facts the state rests on. Cite the regulation fact that settles the category.
+
+7. confidence: "high" when the addressee is explicit; "medium" when inferred; "low" when the article mixes addressees and the duty for the company is unclear.
+
+${GROUND_RULES}`,
+  user: (i) => `Regulation: ${i.regulation.title}
+Company: ${i.company}
+
+${regulationFactsBlock(i.regulationFacts)}
+
+${factsBlock(i.facts)}
+
+${articleBlock(i.article)}
+
+Does this article concern ${i.company}?`,
+};

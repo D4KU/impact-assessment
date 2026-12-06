@@ -1,0 +1,137 @@
+import { prisma } from "@hlia/db";
+import type { NodeVerdict } from "@hlia/db";
+import type { NodeState } from "@hlia/shared";
+import { factText, type Ctx } from "./context";
+import { ownRows, type Actor } from "./access";
+
+export type TreeNode = {
+  key: string;
+  layer: "company" | "unit" | "function" | "process";
+  label: string;
+  sublabel: string;
+  ai: { state: NodeState; by: string; reason: string; confidence: string | null } | null;
+  human: { state: NodeState; by: string; at: string; comment: string } | null;
+  effective: NodeState;
+  /** an ancestor does not apply, so this node is greyed with it */
+  blocked: boolean;
+  facts: Array<{ id: string; statement: string }>;
+  extra: any;
+  stale: boolean;
+  /** applies, but nothing below it has been checked yet */
+  canCheckBranch: boolean;
+  /** the person looking at the tree may decide on this row (set per viewer in services/access.ts) */
+  canEdit: boolean;
+  children: TreeNode[];
+};
+
+/** Builds the tree company > units > functions > processes and lays the verdict rows of one article over it. */
+export function buildTree(ctx: Ctx, rows: NodeVerdict[]): TreeNode {
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const statements = new Map(ctx.facts.map((f) => [f.id, factText(f)]));
+
+  const make = (key: string, layer: TreeNode["layer"], label: string, sublabel: string, parentOk: boolean, extra: any = {}): TreeNode => {
+    const r = byKey.get(key);
+    const effective = ((r?.humanState ?? r?.aiState) as NodeState) ?? "unchecked";
+    return {
+      key, layer, label, sublabel,
+      ai: r ? { state: r.aiState as NodeState, by: r.aiBy, reason: r.aiReason, confidence: r.confidence } : null,
+      human: r?.humanState ? { state: r.humanState as NodeState, by: r.humanBy ?? "", at: r.humanAt?.toISOString() ?? "", comment: r.humanComment ?? "" } : null,
+      effective, blocked: !parentOk,
+      facts: (r?.citedFactIds ?? []).filter((id) => statements.has(id)).map((id) => ({ id, statement: statements.get(id)! })),
+      extra: { ...((r?.extra as any) ?? {}), ...extra },
+      stale: r?.stale ?? false, canCheckBranch: false, canEdit: true, children: [],
+    };
+  };
+
+  const root = make("company", "company", ctx.companyName, "Company", true);
+  const rootOk = root.effective === "applies";
+  for (const u of ctx.units) {
+    const unit = make(`u:${u.id}`, "unit", u.name, u.kind === "group" ? "Company level" : ctx.parentName(u.id), rootOk);
+    const unitOk = rootOk && unit.effective === "applies";
+    for (const f of ctx.functionsOf(u.id)) {
+      const fn = make(`f:${f.id}`, "function", f.name, f.ownerName, unitOk, { ownerName: f.ownerName });
+      const fnOk = unitOk && fn.effective === "applies";
+      for (const p of ctx.processesOf(f.key)) {
+        const sops = ctx.sopsOf(p.id).map((s) => ({ id: s.id, title: s.title }));
+        fn.children.push(make(`p:${f.id}:${p.id}`, "process", `${p.id} ${p.name}`, "", fnOk, { processId: p.id, sops }));
+      }
+      fn.canCheckBranch = fnOk && fn.children.length > 0 && fn.children.every((c) => !c.ai || c.ai.state === "unchecked");
+      unit.children.push(fn);
+    }
+    unit.canCheckBranch = unitOk && unit.children.length > 0 && unit.children.every((c) => !c.ai || c.ai.state === "unchecked");
+    root.children.push(unit);
+  }
+  root.canCheckBranch = rootOk && root.children.every((c) => !c.ai || c.ai.state === "unchecked");
+  return root;
+}
+
+export function walk(node: TreeNode, fn: (n: TreeNode, parents: TreeNode[]) => void, parents: TreeNode[] = []) {
+  fn(node, parents);
+  for (const c of node.children) walk(c, fn, [...parents, node]);
+}
+
+export type Letter = "A" | "NA" | "?" | "-";
+
+/**
+ * The status shown in the table of contents, derived from the tree.
+ * An article is applicable as soon as one unit is concerned; "?" means nobody can say yet.
+ */
+export function letterOf(tree: TreeNode): Letter {
+  if (!tree.ai && !tree.human) return "-";
+  if (tree.effective === "unchecked") return "-";
+  if (tree.effective === "needs_info") return "?";
+  if (tree.effective !== "applies") return "NA";
+  const units = tree.children;
+  if (units.some((u) => u.effective === "applies")) return "A";
+  if (units.some((u) => u.effective === "needs_info" || u.effective === "unchecked")) return "?";
+  return "NA";
+}
+
+/** True when a node that is not greyed still waits for information. */
+export function hasOpenQuestion(tree: TreeNode): boolean {
+  let open = false;
+  walk(tree, (n) => { if (!n.blocked && n.effective === "needs_info") open = true; });
+  return open;
+}
+
+export async function rowsByArticle(regulationId: string) {
+  const rows = await prisma.nodeVerdict.findMany({ where: { regulationId } });
+  const map = new Map<string, NodeVerdict[]>();
+  for (const r of rows) map.set(r.regNodeId, [...(map.get(r.regNodeId) ?? []), r]);
+  return map;
+}
+
+/** The letter an owner sees: does the article reach one of their functions? */
+function letterForOwner(tree: TreeNode, actor: Actor): Letter {
+  if ((!tree.ai && !tree.human) || tree.effective === "unchecked") return "-";
+  const mine = ownRows(actor, tree);
+  if (mine.some((f) => !f.blocked && f.effective === "applies")) return "A";
+  if (tree.effective === "needs_info") return "?";
+  if (tree.children.some((u) => actor.unitIds.has(u.key.slice(2)) && !u.blocked && u.effective === "needs_info")) return "?";
+  if (mine.some((f) => !f.blocked && (f.effective === "needs_info" || f.effective === "unchecked"))) return "?";
+  return "NA";
+}
+
+/** Status per article and totals. For a function owner both are about their functions only. */
+export async function regulationStatus(ctx: Ctx, actor?: Actor) {
+  const owner = actor && !actor.lead ? actor : null;
+  const map = await rowsByArticle(ctx.regulation.id);
+  const reviews = new Map((await prisma.articleReview.findMany({ where: { regulationId: ctx.regulation.id } })).map((r) => [r.regNodeId, r]));
+  const articles: Record<string, { letter: Letter; verified: boolean; stale: boolean; question: boolean; changed: boolean; confidence: string | null }> = {};
+  const counts = { A: 0, NA: 0, Q: 0, none: 0, verified: 0, stale: 0, total: ctx.assessable.length };
+  for (const n of ctx.assessable) {
+    const rows = map.get(n.id) ?? [];
+    const tree = buildTree(ctx, rows);
+    const letter = owner ? letterForOwner(tree, owner) : letterOf(tree);
+    const stale = rows.some((r) => r.stale);
+    const verified = reviews.has(n.id);
+    const company = rows.find((r) => r.key === "company");
+    const question = owner ? ownRows(owner, tree).some(hasOpenQuestion) : hasOpenQuestion(tree);
+    const changed = rows.some((r) => r.humanState && r.humanState !== r.aiState && (!owner || owner.functionIds.has(r.key.split(":")[1] ?? "")));
+    articles[n.id] = { letter, verified, stale, question, changed, confidence: company?.confidence ?? null };
+    if (letter === "A") counts.A++; else if (letter === "NA") counts.NA++; else if (letter === "?") counts.Q++; else counts.none++;
+    if (verified) counts.verified++;
+    if (stale) counts.stale++;
+  }
+  return { articles, counts };
+}

@@ -1,0 +1,31 @@
+Does Royal Philips place AI systems or products with AI functions on the EU market, or use them in the EU?
+
+Yes, both
+
+
+Which units place products with AI functions on the EU market under the company's name?
+
+Diagnosis & Treatment, Connected Care, and Personal Health
+
+
+Does the company use AI systems internally, and in which processes?
+
+Yes in Software Engineering & R&D, Customer Service & Field Maintenance, Quality, Regulatory & Post-Market Surveillance, Supply Chain & Operations, Marketing, Sales & General Workforce Productivity
+
+
+Does any unit place on the EU market products that carry the name of a company established outside the EU (acting as importer)?
+
+Yes
+
+
+Does any unit make third-party products available on the EU market without being their manufacturer or importer (acting as distributor)?
+
+Yes
+
+Does Royal Philips develop general-purpose AI models or place them on the market?
+
+No
+
+Which MDR class does the AI-enabled software of Image Guided Therapy Devices have, and does its conformity assessment involve a notified body?
+
+IIb—or Class III when used for critical cardiovascular/central circulatory navigation

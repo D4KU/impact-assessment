@@ -1,0 +1,50 @@
+/**
+ * Brings the database into the state the demo starts from, through the same services the UI calls:
+ *   company structure > demo documents > accept proposals > scope > regulation facts > article run.
+ * Usage: pnpm demo:prepare [--until=org|company|run] [--regulation=eu-ai-act] [--scope=seg-dt]
+ */
+import { prisma } from "@hlia/db";
+import { getProvider } from "./llm";
+import * as org from "./services/org";
+import { deriveRegulationFacts } from "./services/scope";
+import { runToCompletion } from "./services/run";
+import { loadContext } from "./services/context";
+import { regulationStatus } from "./services/tree";
+
+const arg = (name: string, fallback: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? fallback;
+const until = arg("until", "run");
+const regulationId = arg("regulation", "eu-ai-act");
+const scope = arg("scope", "seg-dt");
+const by = "David";
+
+async function main() {
+  const p = getProvider();
+  console.log(`Model provider: ${p.name} / ${p.model}`);
+  if (!(await prisma.regulation.count())) throw new Error("No regulations in the database. Run `pnpm db:seed` first.");
+
+  await org.resetAll();
+  const found = await org.searchCompany("Philips");
+  console.log(`1  Company structure loaded from the public snapshot of ${found.asOf}: ${found.units} nodes`);
+
+  for (const doc of org.demoDocs()) {
+    const r = await org.ingestDocument(doc.name, doc.text, by);
+    console.log(`2  ${doc.name}: ${Object.entries(r.added).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ") || "nothing new"}`);
+  }
+  await org.acceptAll();
+  const n = await org.setScope(scope, true);
+  console.log(`3  Proposals accepted, ${n} business units in scope`);
+  if (until === "org") return;
+
+  const scoped = await deriveRegulationFacts(regulationId, by);
+  console.log(`4  How the company falls under the regulation: ${scoped!.facts.length} facts`);
+  for (const f of scoped!.facts) console.log(`     ${f.id}  ${f.statement}`);
+  if (until === "company") return;
+
+  const started = Date.now();
+  const run = await runToCompletion(regulationId, by);
+  const status = await regulationStatus(await loadContext(regulationId));
+  console.log(`5  Article run ${run?.status} in ${Math.round((Date.now() - started) / 1000)} s: ${JSON.stringify(status.counts)}`);
+  console.log(`   Model calls: ${await prisma.llmCall.count()}`);
+}
+
+main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => prisma.$disconnect());

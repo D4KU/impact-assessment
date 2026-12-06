@@ -1,0 +1,25 @@
+{
+  "name": "rematiq-hlia",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@11.5.0",
+  "scripts": {
+    "dev": "turbo run dev",
+    "typecheck": "turbo run typecheck",
+    "build": "turbo run build",
+    "db:up": "docker compose up -d postgres",
+    "db:push": "pnpm --filter @hlia/db run push",
+    "db:seed": "pnpm --filter @hlia/db run seed",
+    "db:migrate": "pnpm --filter @hlia/db run push",
+    "ingest": "pnpm --filter @hlia/db run ingest",
+    "demo:prepare": "pnpm --filter api run demo:prepare",
+    "eval": "pnpm --filter @hlia/eval run eval",
+    "eval:leakcheck": "pnpm --filter @hlia/eval run leakcheck",
+    "docker:up": "docker compose up --build -d",
+    "docker:down": "docker compose down"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.0",
+    "typescript": "^5.6.0"
+  }
+}

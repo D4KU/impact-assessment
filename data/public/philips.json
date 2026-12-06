@@ -1,0 +1,69 @@
+{
+  "match": ["philips", "royal philips", "koninklijke philips"],
+  "asOf": "2026-12-05",
+  "note": "Public-research snapshot prepared ahead of time from Philips' own publications. Structure down to business unit and product-line names are public; nothing below that level is.",
+  "sources": [
+    { "ref": "Philips Annual Report 2025", "url": "https://www.results.philips.com/app/uploads/2026/04/PhilipsFullAnnualReport2025-English.pdf" },
+    { "ref": "Philips Operating Model", "url": "https://www.philips.com/a-w/about/sustainability/governance/philips-operating-model.html" },
+    { "ref": "Philips Executive Committee", "url": "https://www.philips.com/a-w/about/executive-committee.html" }
+  ],
+  "company": { "id": "philips", "name": "Royal Philips", "note": "Koninklijke Philips N.V." },
+  "facts": [
+    { "statement": "Koninklijke Philips N.V. is established in the Netherlands, a Member State of the European Union.", "ref": "Philips Annual Report 2025", "confidence": "confirmed" },
+    { "statement": "Philips is a health technology company organised in three segments: Diagnosis & Treatment, Connected Care and Personal Health.", "ref": "Philips Annual Report 2025", "confidence": "confirmed" },
+    { "statement": "Sales and service sit in the Regions, not in the business units; business units are accountable for product development and value creation.", "ref": "Philips Operating Model", "confidence": "confirmed" }
+  ],
+  "group": {
+    "id": "group",
+    "name": "Group functions",
+    "note": "Functions that serve all segments",
+    "ref": "Philips Executive Committee"
+  },
+  "segments": [
+    {
+      "id": "seg-dt", "name": "Diagnosis & Treatment", "note": "Precision diagnosis and minimally invasive treatment",
+      "businesses": [
+        {
+          "id": "biz-pd", "name": "Precision Diagnosis",
+          "units": [
+            { "id": "bu-mri", "name": "Magnetic Resonance Imaging", "aliases": ["MRI", "MR"], "productLines": ["BlueSeal helium-free MR systems", "SmartSpeed Precise AI software", "Smart Reading"] },
+            { "id": "bu-us", "name": "Ultrasound", "aliases": ["US"], "productLines": ["EPIQ (incl. CVx, Elite)", "Affiniti", "Flash 5100 point-of-care"] },
+            { "id": "bu-ct", "name": "Computed Tomography", "aliases": ["CT"], "productLines": ["Detector-based Spectral CT", "Verida spectral system", "AI-equipped CT applications"] },
+            { "id": "bu-dxr", "name": "Diagnostic X-ray", "aliases": ["DXR", "X-ray"], "productLines": ["Radiography systems (e.g. Radiography 7300 C)", "Fluoroscopy", "Associated software"] }
+          ]
+        },
+        {
+          "id": "biz-igt", "name": "Image Guided Therapy",
+          "units": [
+            { "id": "bu-igts", "name": "Image Guided Therapy Systems", "aliases": ["IGT Systems", "IGT-S"], "productLines": ["Azurion interventional X-ray", "Zenition mobile C-arms", "AngioCT Spectral", "SmartCT and SmartIQ software"] },
+            { "id": "bu-igtd", "name": "Image Guided Therapy Devices", "aliases": ["IGT Devices", "IGT-D"], "productLines": ["Interventional specialty devices (e.g. VeriSight Pro 3D ICE catheter)", "EchoNavigator and DeviceGuide guidance software"] }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "seg-cc", "name": "Connected Care", "note": "",
+      "businesses": [
+        { "id": "biz-mon", "name": "Monitoring", "units": [
+          { "id": "bu-hpm", "name": "Hospital Patient Monitoring", "aliases": ["HPM"], "productLines": ["Bedside and transport monitors", "Fetal and maternal monitors", "Central monitoring systems"] },
+          { "id": "bu-amd", "name": "Ambulatory Monitoring & Diagnostics", "aliases": ["AM&D"], "productLines": ["Mobile Cardiac Telemetry", "Extended Holter (ePatch)", "ECG AI Marketplace"] }
+        ] },
+        { "id": "biz-ei", "name": "Enterprise Informatics", "units": [
+          { "id": "bu-ii", "name": "Imaging Informatics", "aliases": [], "productLines": ["Enterprise imaging and PACS", "Workflow orchestration", "HealthSuite cloud"] },
+          { "id": "bu-ci", "name": "Clinical Informatics", "aliases": [], "productLines": ["Solutions for acute and virtual care", "Radiology, pathology, urology solutions"] }
+        ] },
+        { "id": "biz-src", "name": "Sleep & Respiratory Care", "units": [] }
+      ]
+    },
+    {
+      "id": "seg-ph", "name": "Personal Health", "note": "",
+      "businesses": [
+        { "id": "biz-ph", "name": "Personal Health", "units": [
+          { "id": "bu-pc", "name": "Personal Care", "aliases": [], "productLines": ["Shavers, OneBlade, groomers", "Lumea IPL hair removal"] },
+          { "id": "bu-ohc", "name": "Oral Healthcare", "aliases": [], "productLines": ["Sonicare power toothbrushes and app", "Brush heads"] },
+          { "id": "bu-mcc", "name": "Mother and Child Care", "aliases": [], "productLines": ["Avent infant feeding", "Connected baby monitors", "Pregnancy+ and Baby+ apps"] }
+        ] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "api", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "api", "run", "dev"], "port": 3001 },
+    { "name": "web", "runtimeExecutable": "pnpm", "runtimeArgs": ["--filter", "web", "run", "dev"], "port": 5173 },
+    { "name": "tutorial-api", "runtimeExecutable": "pnpm", "runtimeArgs": ["--dir", "hlia-tutorial", "--filter", "api", "run", "dev"], "port": 3011 },
+    { "name": "tutorial-web", "runtimeExecutable": "pnpm", "runtimeArgs": ["--dir", "hlia-tutorial", "--filter", "web", "run", "dev"], "port": 5174 }
+  ]
+}
