@@ -9,12 +9,24 @@ import { CheckTab } from "./components/CheckTab";
 import { QuestionsTab } from "./components/QuestionsTab";
 import { HandoffTab } from "./components/HandoffTab";
 import { ModelDrawer } from "./components/ModelDrawer";
+import { ResizeHandle } from "./components/ResizeHandle";
 import { useQueryClient } from "@tanstack/react-query";
+
+/** A number kept in localStorage, so a chosen column width survives a reload. */
+function useStoredNumber(key: string, initial: number) {
+  const [v, setV] = useState(() => {
+    try { const n = Number(localStorage.getItem(key)); return n > 0 ? n : initial; } catch { return initial; }
+  });
+  const set = (n: number) => { setV(n); try { localStorage.setItem(key, String(n)); } catch { /* storage unavailable: the width just is not kept */ } };
+  return [v, set] as const;
+}
 
 export function App() {
   const app = useApp();
   const [modelOpen, setModelOpen] = useState(false);
   const [readerOpen, setReaderOpen] = useState(true);
+  const [libW, setLibW] = useStoredNumber("hlia.libraryWidth", 300);
+  const [rightW, setRightW] = useStoredNumber("hlia.rightWidth", 600);
   const me = useMe().data;
   const owner = !!me && !me.lead;
   // a function owner has no Organisation tab
@@ -32,9 +44,15 @@ export function App() {
     <div className="flex h-full flex-col">
       <TopBar onModel={() => setModelOpen(true)} />
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-[300px] shrink-0 flex-col border-r border-line bg-panel"><Library /></aside>
-        {showReader && <main className="scroll min-w-0 flex-1 border-r border-line"><Reader /></main>}
-        <section className={cx("flex min-w-0 flex-col", showReader ? "w-[600px] shrink-0" : "flex-1")}>
+        <aside style={{ width: libW }} className="flex max-w-[40vw] shrink-0 flex-col border-r border-line bg-panel"><Library /></aside>
+        <ResizeHandle value={libW} onChange={setLibW} min={200} max={() => Math.max(200, Math.min(520, window.innerWidth - (showReader ? rightW + 260 : 340)))} defaultValue={300} />
+        {showReader && (
+          <>
+            <main className="scroll min-w-[260px] flex-1 border-r border-line"><Reader /></main>
+            <ResizeHandle value={rightW} onChange={setRightW} min={380} max={() => Math.max(380, Math.min(1000, window.innerWidth - libW - 260))} defaultValue={600} invert />
+          </>
+        )}
+        <section style={showReader ? { width: rightW } : undefined} className={cx("flex min-w-0 flex-col", showReader ? "max-w-[75vw] shrink-0" : "flex-1")}>
           <div className="flex items-center gap-1 border-b border-line px-3 pt-2">
             <button className="mb-1.5 mr-1 rounded p-1 text-ink-2 hover:bg-panel-2" title={readerOpen ? "Hide the article text" : "Show the article text"} onClick={() => setReaderOpen((o) => !o)}>
               {readerOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
