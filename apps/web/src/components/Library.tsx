@@ -95,9 +95,9 @@ export function Library({ readerOpen, onToggleReader, onSelectArticle }: { reade
 
   const c = status?.counts;
   const counter = (key: Letter | "open", label: string, n: number) => (
-    <button onClick={() => setFilter(filter === key ? null : key)} className={cx("flex flex-1 flex-col items-start rounded-[6px] border px-2 py-1", filter === key ? "border-ink bg-paper" : "border-transparent hover:bg-panel-2")}>
+    <button onClick={() => setFilter(filter === key ? null : key)} className={cx("flex min-w-0 flex-col items-start overflow-hidden rounded-[6px] border px-2 py-1", filter === key ? "border-ink bg-paper" : "border-transparent hover:bg-panel-2")}>
       <span className="text-[15px] leading-tight">{n}</span>
-      <span className="eyebrow !text-[9.5px]">{label}</span>
+      <span className="eyebrow w-full truncate !text-[9.5px]">{label}</span>
     </button>
   );
 
@@ -128,7 +128,7 @@ export function Library({ readerOpen, onToggleReader, onSelectArticle }: { reade
       <div className="scroll min-h-0 flex-1 pb-2">{(children.get(null) ?? []).map((n) => row(n, 0))}</div>
       {c && (
         <div className="border-t border-line p-2">
-          <div className="flex gap-1">
+          <div className="grid grid-cols-2 gap-1">
             {counter("A", "Applies", c.A)}
             {counter("NA", "Not appl.", c.NA)}
             {counter("?", "Needs info", c.Q)}
