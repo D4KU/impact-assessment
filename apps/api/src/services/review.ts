@@ -133,6 +133,8 @@ export async function answerQuestion(input: { question: string; answer: string; 
 /** Open questions across the regulation, grouped by question and unit, with the articles that raised them. */
 /** For a function owner: only the questions addressed to their function. */
 export async function openQuestions(regulationId: string, actor: Actor = LEAD) {
+  // a reset removes the organisation: there is nothing to ask about, and the UI must not keep a stale count
+  if (!(await prisma.orgUnit.count({ where: { kind: "company" } }))) return [];
   const ctx = await loadContext(regulationId);
   const rows = await prisma.nodeVerdict.findMany({ where: { regulationId } });
   const byArticle = new Map<string, typeof rows>();

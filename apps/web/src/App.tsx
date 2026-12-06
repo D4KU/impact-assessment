@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, Cpu } from "lucide-react";
-import { useApp, useMe, useMeta, useQuestions, useRegulations, useStatus, type Tab } from "./hooks";
+import { useApp, useMe, useMeta, useRegulations, useStatus, type Tab } from "./hooks";
 import { cx } from "./components/ui";
 import { Library } from "./components/Library";
 import { Reader } from "./components/Reader";
 import { OrgTab } from "./components/OrgTab";
 import { CheckTab } from "./components/CheckTab";
-import { QuestionsTab } from "./components/QuestionsTab";
 import { HandoffTab } from "./components/HandoffTab";
 import { ModelDrawer } from "./components/ModelDrawer";
 import { ResizeHandle } from "./components/ResizeHandle";
@@ -33,8 +32,6 @@ export function App() {
   const tab: Tab = owner && app.tab === "org" ? "check" : app.tab;
   // the article text stays in place on every tab, so the layout does not jump when switching tabs
   const showReader = readerOpen;
-  const scoped = !!useRegulations().data?.find((r) => r.id === app.regId)?.scoped;
-  const openQuestions = (useQuestions(app.regId, scoped).data ?? []).filter((q) => !q.answer).length;
   // a run raises questions while nobody clicks anything: fetch them again when it starts, pauses or ends
   const qc = useQueryClient();
   const runState = useStatus(app.regId).data?.run?.status;
@@ -42,7 +39,7 @@ export function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <TopBar onModel={() => setModelOpen(true)} tab={tab} owner={owner} openQuestions={openQuestions} />
+      <TopBar onModel={() => setModelOpen(true)} tab={tab} owner={owner} />
       <div className="flex min-h-0 flex-1">
         <aside style={{ width: libW }} className="flex max-w-[40vw] shrink-0 flex-col border-r border-line bg-panel"><Library readerOpen={readerOpen} onToggleReader={() => setReaderOpen((o) => !o)} /></aside>
         <ResizeHandle value={libW} onChange={setLibW} min={200} max={() => Math.max(200, Math.min(520, window.innerWidth - (showReader ? rightW + 260 : 340)))} defaultValue={300} />
@@ -63,7 +60,6 @@ export function App() {
           <div className="scroll min-h-0 flex-1">
             {tab === "org" && <OrgTab />}
             {tab === "check" && <CheckTab />}
-            {tab === "questions" && <QuestionsTab />}
             {tab === "handoff" && <HandoffTab />}
           </div>
         </section>
@@ -73,18 +69,17 @@ export function App() {
   );
 }
 
-function TabButton({ id, n, label, count = 0, active }: { id: Tab; n: number; label: string; count?: number; active: boolean }) {
+function TabButton({ id, n, label, active }: { id: Tab; n: number; label: string; active: boolean }) {
   const app = useApp();
   return (
     <button onClick={() => app.setTab(id)} className={cx("flex h-full items-center gap-2 border-b-2 px-3 pt-0.5 text-[13.5px]", active ? "border-white text-white" : "border-transparent text-white/60 hover:text-white")}>
       <span className={cx("mono flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10.5px]", active ? "bg-white text-ink" : "bg-white/15 text-white/70")}>{n}</span>
       {label}
-      {count > 0 && <span className="mono rounded-full bg-lav px-1.5 text-[10px] text-ink" title={`${count} open`}>{count}</span>}
     </button>
   );
 }
 
-function TopBar({ onModel, tab, owner, openQuestions }: { onModel: () => void; tab: Tab; owner: boolean; openQuestions: number }) {
+function TopBar({ onModel, tab, owner }: { onModel: () => void; tab: Tab; owner: boolean }) {
   const app = useApp();
   const meta = useMeta().data;
   const regs = useRegulations().data;
@@ -102,8 +97,7 @@ function TopBar({ onModel, tab, owner, openQuestions }: { onModel: () => void; t
       <nav className="flex h-full items-stretch gap-1 self-stretch">
         {!owner && <TabButton id="org" n={1} label="Organisation" active={tab === "org"} />}
         <TabButton id="check" n={owner ? 1 : 2} label="Check" active={tab === "check"} />
-        <TabButton id="questions" n={owner ? 2 : 3} label="Questions" count={openQuestions} active={tab === "questions"} />
-        <TabButton id="handoff" n={owner ? 3 : 4} label="Hand-off" active={tab === "handoff"} />
+        <TabButton id="handoff" n={owner ? 2 : 3} label="Hand-off" active={tab === "handoff"} />
       </nav>
       <div className="flex items-center justify-end gap-5">
       <button onClick={onModel} className="mono flex h-7 items-center gap-1.5 rounded-[6px] border border-white/30 px-2 text-[10.5px] uppercase tracking-wide text-white/85 hover:border-pink hover:text-pink" title="Model provider, prompts and recent calls">

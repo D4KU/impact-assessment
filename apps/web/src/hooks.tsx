@@ -2,7 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { get, getUser, nodePath, setUser, type ArticleTree, type Me, type Handoff, type Meta, type Org, type Question, type RegNode, type Regulation, type Scope, type Status, type TocNode } from "./api";
 
-export type Tab = "org" | "check" | "questions" | "handoff";
+export type Tab = "org" | "check" | "handoff";
 
 type AppState = {
   regId: string; setRegId: (id: string) => void;

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Check, ChevronDown, ChevronRight, CircleHelp, Pause, Play, RefreshCw, RotateCcw, ScrollText, ShieldCheck } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { get, nodePath, post, type ArticleTree, type LlmCall, type Scope, type TreeNode } from "../api";
-import { useAct, useApp, useArticleTree, useMe, useOrg, useRegulations, useScope, useStatus } from "../hooks";
+import { get, nodePath, post, type ArticleTree, type LlmCall, type Question, type Scope, type TreeNode } from "../api";
+import { useAct, useApp, useArticleTree, useMe, useOrg, useQuestions, useRegulations, useScope, useStatus } from "../hooks";
 import { Button, Chip, cx, Empty, ErrorNote, Menu, Modal, Spinner, StateMark } from "./ui";
 
 /** Tab 2: the layered check. Company first, then business units, functions and processes, as a tree a person can correct. */
@@ -18,6 +18,7 @@ export function CheckTab() {
   if (!me.lead) {
     return (
       <div className="p-4">
+        <OpenQuestions enabled={hasScope} />
         {hasScope ? <ArticleView /> : <Empty title="Not checked yet">The owner of the assessment has not started the check for this regulation.</Empty>}
       </div>
     );
@@ -37,6 +38,7 @@ export function CheckTab() {
   return (
     <div className="p-4">
       <RegulationFactsPointer scope={hasScope ? scope : null} />
+      <OpenQuestions enabled={hasScope} />
       {hasScope && (
         <>
           <div className="mb-3 mt-2 flex min-h-8 items-center gap-2">
@@ -117,9 +119,59 @@ function RegulationFactsLink({ scope }: { scope: Scope }) {
   );
 }
 
+// ------------------------------------------------------------ open questions, where the next action is
+
+/**
+ * Unanswered questions sit above the run status: after the regulation facts are read, they are the next
+ * thing to settle before starting the articles. Answers become company facts and are visible in Organisation.
+ */
+function OpenQuestions({ enabled }: { enabled: boolean }) {
+  const app = useApp();
+  const questions = useQuestions(app.regId, enabled).data ?? [];
+  const open = questions.filter((q) => !q.answer);
+  if (!enabled || !open.length) return null;
+  return (
+    <div id="open-questions" className="mt-3 rounded-[10px] border border-lav bg-lav-soft/40 p-4">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <div className="eyebrow">Open questions · {open.length}</div>
+        <span className="text-[12px] text-ink-2">An answer becomes a company fact; affected articles are marked for a re-check.</span>
+      </div>
+      <div className="mt-2 space-y-2">{open.map((q) => <QuestionCard key={q.id} q={q} />)}</div>
+    </div>
+  );
+}
+
+function QuestionCard({ q }: { q: Question }) {
+  const app = useApp();
+  const [text, setText] = useState("");
+  const answer = useAct(() => post(`/regulations/${app.regId}/questions/answer`, { question: q.question, answer: text, unitId: q.unitId }));
+  return (
+    <div className="rounded-[10px] border border-lav bg-paper/70 p-3">
+      <div className="flex items-start gap-2">
+        <CircleHelp size={15} className="mt-0.5 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="text-[13.5px]">{q.question}</div>
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-[12px] text-ink-2">
+            <span>Concerns {q.unitName}</span>
+            {q.askFunction && <span>· ask {q.askFunction}</span>}
+            {q.articles.length > 0 && <span>· raised by</span>}
+            {q.articles.slice(0, 8).map((a) => <Chip key={a.id} onClick={() => app.openArticle(a.id)}>{a.label.replace("Article ", "Art. ")}</Chip>)}
+            {q.articles.length > 8 && <span>and {q.articles.length - 8} more</span>}
+          </div>
+          <form className="mt-2 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if (text.trim()) answer.mutate(undefined, { onSuccess: () => setText("") }); }}>
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Answer as a statement about the company" className="h-8 flex-1 rounded-[6px] border border-line bg-paper px-2 text-[13px] outline-none focus:border-ink" />
+            <Button variant="primary" busy={answer.isPending} disabled={!text.trim()}>Save as fact</Button>
+          </form>
+          <ErrorNote error={answer.error} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------ run over all articles: one status line
 
-/** Also shown in the Questions tab, where an answer makes a re-check due; there without the menu. */
+/** In the Check tab, where an answer makes a re-check due; there without the menu. */
 export function RunStatus({ menu = true }: { menu?: boolean }) {
   const app = useApp();
   const status = useStatus(app.regId).data;
@@ -264,7 +316,6 @@ const BASIS: Record<string, string> = {
 };
 
 function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: number; regNodeId: string; parent?: string }) {
-  const app = useApp();
   const live = node.effective === "applies" && !node.blocked;
   const [open, setOpen] = useState(node.layer === "company" || live);
   const top = node.layer === "company";
@@ -342,7 +393,7 @@ function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: nu
             </div>
           )}
           {!node.blocked && node.effective !== "not" && questions.map((q) => (
-            <button key={q.question} onClick={() => app.setTab("questions")} className="mt-1 flex items-start gap-1.5 rounded-[6px] border border-lav bg-lav-soft px-2 py-1 text-left text-[12px] hover:border-ink">
+            <button key={q.question} onClick={() => document.getElementById("open-questions")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="mt-1 flex items-start gap-1.5 rounded-[6px] border border-lav bg-lav-soft px-2 py-1 text-left text-[12px] hover:border-ink">
               <CircleHelp size={13} className="mt-px shrink-0" /><span>{q.question}{q.askFunction && <span className="text-ink-2"> Ask: {q.askFunction}</span>}</span>
             </button>
           ))}
