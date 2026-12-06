@@ -41,7 +41,13 @@ export function App() {
     <div className="flex h-full flex-col">
       <TopBar onModel={() => setModelOpen(true)} tab={tab} owner={owner} />
       <div className="flex min-h-0 flex-1">
-        <aside style={{ width: libW }} className="flex max-w-[40vw] shrink-0 flex-col border-r border-line bg-panel"><Library readerOpen={readerOpen} onToggleReader={() => setReaderOpen((o) => !o)} /></aside>
+        <aside style={{ width: libW }} className="flex max-w-[40vw] shrink-0 flex-col border-r border-line bg-panel">
+          <Library
+            readerOpen={readerOpen}
+            onToggleReader={() => setReaderOpen((o) => !o)}
+            onSelectArticle={(id) => { app.setNodeId(id); if (app.tab !== "check") setReaderOpen(true); }}
+          />
+        </aside>
         <ResizeHandle value={libW} onChange={setLibW} min={200} max={() => Math.max(200, Math.min(520, window.innerWidth - (showReader ? rightW + 260 : 340)))} defaultValue={300} />
         {showReader && (
           <>

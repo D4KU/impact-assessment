@@ -15,7 +15,7 @@ export function LetterBadge({ letter }: { letter: Letter }) {
 }
 
 /** Left column: the regulation library, and under the selected regulation its table of contents with verdicts. */
-export function Library({ readerOpen, onToggleReader }: { readerOpen: boolean; onToggleReader: () => void }) {
+export function Library({ readerOpen, onToggleReader, onSelectArticle }: { readerOpen: boolean; onToggleReader: () => void; onSelectArticle: (id: string) => void }) {
   const app = useApp();
   const regs = useRegulations().data ?? [];
   const toc = useToc(app.regId).data ?? [];
@@ -64,7 +64,7 @@ export function Library({ readerOpen, onToggleReader }: { readerOpen: boolean; o
       const s = st(n.id);
       const active = app.nodeId === n.id;
       return (
-        <button key={n.id} onClick={() => (app.tab === "org" ? app.setNodeId(n.id) : app.openArticle(n.id))} title={`${n.label} ${n.title}`}
+        <button key={n.id} onClick={() => onSelectArticle(n.id)} title={`${n.label} ${n.title}`}
           className={cx("flex w-full items-center gap-2 py-[3px] pr-2 text-left text-[12.5px] hover:bg-panel-2", active && "bg-lav-soft hover:bg-lav-soft", s?.letter === "NA" && !active && "text-ink-3")}
           style={{ paddingLeft: 12 + depth * 12 }}>
           <span className="w-[62px] shrink-0 whitespace-nowrap">{n.label.replace("Article", "Art.")}</span>
