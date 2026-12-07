@@ -92,6 +92,7 @@ api.post("/org/documents", leadOnly("read documents into the organisation"), h(a
 api.get("/org/documents/:id", leadOnly("open internal documents"), h(async (req) => prisma.document.findUnique({ where: { id: req.params.id } })));
 api.post("/org/proposals/accept-all", leadOnly("accept proposals"), h(async () => org.acceptAll()));
 api.post("/org/proposals/:kind/:id", leadOnly("accept or reject proposals"), h(async (req) => org.reviewProposal(req.params.kind as any, req.params.id, req.body.action)));
+api.patch("/org/proposals/:kind/:id", leadOnly("edit proposals"), h(async (req) => org.editProposal(req.params.kind as any, req.params.id, req.body ?? {}, who(req))));
 api.post("/org/scope", leadOnly("change the scope of the assessment"), h(async (req) => ({ changed: await org.setScope(String(req.body.nodeId), !!req.body.inScope) })));
 api.post("/org/reset", leadOnly("reset the organisation"), h(async () => org.resetAll()));
 

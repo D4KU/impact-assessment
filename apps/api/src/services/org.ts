@@ -65,8 +65,9 @@ export function demoStructure() {
 }
 
 /**
- * S0, first step: read the company structure file. Everything it states is confirmed, because choosing the file is
- * the decision. Internal documents come after it and refer to the business units it creates by name.
+ * S0, first step: read the company structure file. Everything it states arrives as a proposal, like what internal
+ * documents add, and is used by a check only after a person accepts it. Internal documents can be read at once:
+ * they refer to the business units it creates by name.
  */
 export async function ingestStructure(name: string, text: string) {
   if (await prisma.orgUnit.count()) throw new HttpError(409, "An organisation is already loaded. Reset it first.");
@@ -81,7 +82,7 @@ export async function ingestStructure(name: string, text: string) {
   const add = (row: any) => {
     if (seen.has(row.id)) return false;
     seen.add(row.id);
-    rows.push({ source: src, status: "confirmed", ...row, order: order++ });
+    rows.push({ source: src, status: "proposed", ...row, order: order++ });
     return true;
   };
   const segId = (s: string) => `seg-${slug(s)}`;
@@ -107,7 +108,7 @@ export async function ingestStructure(name: string, text: string) {
   }
   await prisma.orgUnit.createMany({ data: rows });
   for (const f of r.facts) {
-    if (f.statement.trim()) await createFact({ unitId: null, statement: f.statement, status: "confirmed", source: src });
+    if (f.statement.trim()) await createFact({ unitId: null, statement: f.statement, status: "proposed", source: src });
   }
   return { company, source: src.ref, nodes: rows.length, facts: r.facts.filter((f) => f.statement.trim()).length };
 }
@@ -187,7 +188,81 @@ export async function reviewProposal(kind: Kind, id: string, action: "accept" | 
   const t = table(kind);
   if (!t) throw new HttpError(400, `Unknown kind ${kind}`);
   if (action === "accept") await t.update({ where: { id }, data: { status: "confirmed" } });
+  else if (kind === "unit") await rejectUnit(id);
   else await t.delete({ where: { id } });
+}
+
+/** Rejecting a node of the structure takes everything below it, and the functions and facts kept on those nodes. */
+async function rejectUnit(id: string) {
+  const all = await prisma.orgUnit.findMany({ select: { id: true, parentId: true, kind: true } });
+  const node = all.find((u) => u.id === id);
+  if (!node) throw new HttpError(404, "Unknown proposal");
+  if (node.kind === "company" || node.kind === "group") throw new HttpError(400, "The company and its group node cannot be rejected. Reset the organisation instead.");
+  const ids = new Set([id]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const u of all) if (u.parentId && ids.has(u.parentId) && !ids.has(u.id)) { ids.add(u.id); grew = true; }
+  }
+  const list = [...ids];
+  await prisma.$transaction([
+    prisma.orgFunction.deleteMany({ where: { unitId: { in: list } } }),
+    prisma.fact.deleteMany({ where: { unitId: { in: list } } }),
+    prisma.orgUnit.deleteMany({ where: { id: { in: list } } }),
+  ]);
+}
+
+/**
+ * A person corrects a proposal before accepting it. The proposal stays a proposal: editing is not approving.
+ * Codes (process and SOP ids) and row ids stay as they are; everything a person reads can change.
+ */
+export async function editProposal(kind: Kind, id: string, input: Record<string, unknown>, by: string) {
+  const t = table(kind);
+  if (!t) throw new HttpError(400, `Unknown kind ${kind}`);
+  const row = await t.findUnique({ where: { id } });
+  if (!row) throw new HttpError(404, "Unknown proposal");
+  if (row.status !== "proposed") throw new HttpError(409, "Only a proposal that has not been accepted yet can be edited here.");
+  const text = (field: string) => (typeof input[field] === "string" ? (input[field] as string).trim() : undefined);
+  const need = (field: string) => {
+    const v = text(field);
+    if (!v) throw new HttpError(400, `${field} must not be empty.`);
+    return v;
+  };
+  const source = { ...(row.source as object), editedBy: by };
+
+  switch (kind) {
+    case "unit": {
+      const aliases = Array.isArray(input.aliases) ? input.aliases.map((a) => String(a).trim()).filter(Boolean) : null;
+      return prisma.orgUnit.update({
+        where: { id },
+        data: { name: need("name"), note: text("note") ?? row.note, source: row.kind === "unit" && aliases ? { ...source, aliases } : source },
+      });
+    }
+    case "function": {
+      const name = need("name"), key = functionKey(name);
+      if (key !== row.key && (await prisma.orgFunction.findUnique({ where: { unitId_key: { unitId: row.unitId, key } } })))
+        throw new HttpError(409, `This unit already has a function of this kind (${key}).`);
+      return prisma.orgFunction.update({ where: { id }, data: { name, key, ownerName: text("ownerName") ?? row.ownerName, source } });
+    }
+    case "process": {
+      const ownerFunction = need("ownerFunction");
+      return prisma.process.update({
+        where: { id },
+        data: {
+          name: need("name"), group: text("group") ?? row.group, description: text("description") ?? row.description,
+          ownerFunctionKey: functionKey(ownerFunction), source: { ...source, ownerFunction },
+        },
+      });
+    }
+    case "sop": {
+      const processId = need("processId");
+      if (!(await prisma.process.findUnique({ where: { id: processId } }))) throw new HttpError(400, `There is no process ${processId}.`);
+      return prisma.sop.update({ where: { id }, data: { title: need("title"), processId, source } });
+    }
+    case "fact": {
+      const statement = need("statement");
+      return prisma.fact.update({ where: { id }, data: { statement, tags: tagFact(taggable(statement, row.source), !!row.regulationId), source } });
+    }
+  }
 }
 
 export async function acceptAll() {
@@ -219,7 +294,7 @@ export async function setScope(nodeId: string, inScope: boolean) {
  */
 export async function assertReady() {
   const org = await getOrg();
-  if (org.pending) throw new HttpError(409, `${org.pending} proposals from documents are still open. Accept or reject them in the Organisation tab first.`);
+  if (org.pending) throw new HttpError(409, `${org.pending} proposals are still open. Accept or reject them in the Organisation tab first.`);
   if (!org.units.some((u) => u.kind === "unit" && u.inScope)) throw new HttpError(409, "No business unit is in scope. Tick at least one in the Organisation tab.");
 }
 
