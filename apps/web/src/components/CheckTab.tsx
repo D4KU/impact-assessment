@@ -160,7 +160,9 @@ function showOpenQuestions() {
 function QuestionCard({ q }: { q: Question }) {
   const app = useApp();
   const [text, setText] = useState("");
-  const answer = useAct(() => post(`/regulations/${app.regId}/questions/answer`, { question: q.question, answer: text, unitId: q.unitId }));
+  const answer = useAct((statement: string) => post(`/regulations/${app.regId}/questions/answer`, { question: q.question, answer: statement, unitId: q.unitId }));
+  // One-click shortcut, offered on every question. The fact keeps the question with the answer, so it reads on its own when a verdict cites it.
+  const quick = (word: "Yes" | "No") => answer.mutate(`${q.question.trim()} ${word}.`, { onSuccess: () => setText("") });
   return (
     <div className="rounded-[10px] border border-lav bg-paper/70 p-3">
       <div className="flex items-start gap-2">
@@ -174,9 +176,11 @@ function QuestionCard({ q }: { q: Question }) {
             {q.articles.slice(0, 8).map((a) => <Chip key={a.id} onClick={() => app.openArticle(a.id)}>{a.label.replace("Article ", "Art. ")}</Chip>)}
             {q.articles.length > 8 && <span>and {q.articles.length - 8} more</span>}
           </div>
-          <form className="mt-2 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if (text.trim()) answer.mutate(undefined, { onSuccess: () => setText("") }); }}>
+          <form className="mt-2 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if (text.trim()) answer.mutate(text, { onSuccess: () => setText("") }); }}>
             <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Answer as a statement about the company" className="h-8 flex-1 rounded-[6px] border border-line bg-paper px-2 text-[13px] outline-none focus:border-ink" />
-            <Button variant="primary" busy={answer.isPending} disabled={!text.trim()}>Save as fact</Button>
+            <Button size="md" type="button" disabled={answer.isPending} onClick={() => quick("Yes")}>Yes</Button>
+            <Button size="md" type="button" disabled={answer.isPending} onClick={() => quick("No")}>No</Button>
+            <Button variant="primary" busy={answer.isPending} disabled={!text.trim()}>Save</Button>
           </form>
           <ErrorNote error={answer.error} />
         </div>
