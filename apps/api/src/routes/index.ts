@@ -67,10 +67,10 @@ api.get("/nodes/:id", h(async (req) => {
 
 // ------------------------------------------------------------ organisation
 api.get("/org", h(async () => org.getOrg()));
-api.get("/org/demo-structure", h(async () => org.demoStructure().map((d) => ({ name: d.name, title: d.text.split("\n")[0].replace(/^#\s*/, "") }))));
+api.get("/org/demo-structure", h(async () => org.availableStructure().map((d) => ({ name: d.name, title: d.text.split("\n")[0].replace(/^#\s*/, "") }))));
 api.post("/org/structure", leadOnly("load the company structure"), h(async (req) => {
   if (req.body.demo) {
-    const file = org.demoStructure().find((d) => d.name === req.body.demo);
+    const file = org.availableStructure().find((d) => d.name === req.body.demo);
     if (!file) throw new org.HttpError(404, "Unknown demo structure file");
     return org.ingestStructure(file.name, file.text);
   }
@@ -78,10 +78,11 @@ api.post("/org/structure", leadOnly("load the company structure"), h(async (req)
   if (!name || !text) throw new org.HttpError(400, "name and text are required");
   return org.ingestStructure(String(name), String(text));
 }));
-api.get("/org/demo-docs", h(async () => org.demoDocs().map((d) => ({ name: d.name, size: d.text.length, title: d.text.split("\n")[0].replace(/^#\s*/, "") }))));
+api.delete("/org/demo-structure/:name", leadOnly("remove sample structure files from the list"), h(async (req) => org.removeDemoFile("structure", req.params.name)));
+api.get("/org/demo-docs", h(async () => org.availableDocs().map((d) => ({ name: d.name, size: d.text.length, title: d.text.split("\n")[0].replace(/^#\s*/, "") }))));
 api.post("/org/documents", leadOnly("read documents into the organisation"), h(async (req) => {
   if (req.body.demo) {
-    const doc = org.demoDocs().find((d) => d.name === req.body.demo);
+    const doc = org.availableDocs().find((d) => d.name === req.body.demo);
     if (!doc) throw new org.HttpError(404, "Unknown demo document");
     return org.ingestDocument(doc.name, doc.text, who(req));
   }
@@ -89,6 +90,8 @@ api.post("/org/documents", leadOnly("read documents into the organisation"), h(a
   if (!name || !text) throw new org.HttpError(400, "name and text are required");
   return org.ingestDocument(String(name), String(text), who(req));
 }));
+api.delete("/org/documents/:id", leadOnly("remove documents from the organisation"), h(async (req) => org.removeDocument(req.params.id)));
+api.delete("/org/demo-docs/:name", leadOnly("remove sample documents from the list"), h(async (req) => org.removeDemoFile("document", req.params.name)));
 api.get("/org/documents/:id", leadOnly("open internal documents"), h(async (req) => prisma.document.findUnique({ where: { id: req.params.id } })));
 api.post("/org/proposals/accept-all", leadOnly("accept proposals"), h(async () => org.acceptAll()));
 api.post("/org/proposals/:kind/:id", leadOnly("accept or reject proposals"), h(async (req) => org.reviewProposal(req.params.kind as any, req.params.id, req.body.action)));

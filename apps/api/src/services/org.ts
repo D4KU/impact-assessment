@@ -53,7 +53,7 @@ export async function getOrg() {
     units.filter((u) => u.status === "proposed").length + functions.filter((f) => f.status === "proposed").length +
     processes.filter((p) => p.status === "proposed").length + sops.filter((s) => s.status === "proposed").length +
     facts.filter((f) => f.status === "proposed").length;
-  return { units, functions, processes, sops, facts, documents, pending };
+  return { units, functions, processes, sops, facts, documents: documents.filter((d) => !hiddenDocuments.has(d.id)), pending };
 }
 
 // ------------------------------------------------------------ company structure (the first step)
@@ -62,6 +62,27 @@ export function demoStructure() {
   const dir = join(env.dataDir, "demo-structure");
   if (!existsSync(dir)) return [];
   return readdirSync(dir).filter((f) => f.endsWith(".md")).sort().map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") }));
+}
+
+export type DemoKind = "structure" | "document";
+
+/**
+ * Entries a person removed from the lists in this run of the app. Nothing is deleted: the lists come back as they
+ * were after a restart, and anything read from a document stays in the organisation the whole time.
+ */
+const hiddenSamples = { structure: new Set<string>(), document: new Set<string>() };
+const hiddenDocuments = new Set<string>();
+
+/** The sample structure files a person has not removed from the list yet. */
+export function availableStructure() {
+  return demoStructure().filter((d) => !hiddenSamples.structure.has(d.name));
+}
+
+/** Hides a sample entry until the app restarts. The file and anything read from it stay untouched. */
+export function removeDemoFile(kind: DemoKind, name: string) {
+  const files = kind === "structure" ? demoStructure() : demoDocs();
+  if (!files.some((d) => d.name === name)) throw new HttpError(404, "Unknown sample file");
+  hiddenSamples[kind].add(name);
 }
 
 /**
@@ -119,6 +140,20 @@ export function demoDocs() {
   const dir = join(env.dataDir, "demo-docs");
   if (!existsSync(dir)) return [];
   return readdirSync(dir).filter((f) => f.endsWith(".md")).sort().map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") }));
+}
+
+/** The sample documents a person has not removed from the list yet. */
+export function availableDocs() {
+  return demoDocs().filter((d) => !hiddenSamples.document.has(d.name));
+}
+
+/** Hides an imported document from the list until the app restarts. Its proposals, facts and source are untouched. */
+export async function removeDocument(id: string) {
+  const doc = await prisma.document.findUnique({ where: { id } });
+  if (!doc) throw new HttpError(404, "Unknown document");
+  hiddenDocuments.add(id);
+  // an imported sample must not reappear as "not imported" through the sample list during the same run
+  if (demoDocs().some((d) => d.name === doc.name)) hiddenSamples.document.add(doc.name);
 }
 
 async function unitLookup() {
@@ -299,6 +334,9 @@ export async function assertReady() {
 }
 
 export async function resetAll() {
+  hiddenSamples.structure.clear();
+  hiddenSamples.document.clear();
+  hiddenDocuments.clear();
   await prisma.$transaction([
     prisma.nodeVerdict.deleteMany(), prisma.articleReview.deleteMany(), prisma.run.deleteMany(), prisma.scopeCheck.deleteMany(),
     prisma.llmCall.deleteMany(),

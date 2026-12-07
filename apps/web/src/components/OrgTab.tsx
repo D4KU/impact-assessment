@@ -23,6 +23,8 @@ function StructureStep() {
   const structures = useQuery({ queryKey: ["demo-structure"], queryFn: () => get<Array<{ name: string; title: string }>>("/org/demo-structure"), staleTime: Infinity }).data ?? [];
   const docs = useQuery({ queryKey: ["demo-docs"], queryFn: () => get<Array<{ name: string; title: string }>>("/org/demo-docs"), staleTime: Infinity }).data ?? [];
   const load = useAct((body: { demo?: string; name?: string; text?: string }) => post("/org/structure", body));
+  const removeStructure = useAct((name: string) => del(`/org/demo-structure/${encodeURIComponent(name)}`));
+  const removeDoc = useAct((name: string) => del(`/org/demo-docs/${encodeURIComponent(name)}`));
   const file = useRef<HTMLInputElement>(null);
   return (
     <div className="mx-auto max-w-2xl px-6 py-12">
@@ -45,11 +47,12 @@ function StructureStep() {
               <FileText size={14} className="shrink-0 text-ink-2" />
               <span className="min-w-0 flex-1 truncate text-[13px]">{s.title}<span className="mono ml-2 text-[10.5px] text-ink-3">{s.name}</span></span>
               <Button size="sm" variant="primary" busy={load.isPending && load.variables?.demo === s.name} onClick={() => load.mutate({ demo: s.name })}>Import</Button>
+              <button title="Remove this entry" onClick={() => removeStructure.mutate(s.name)} className="rounded border border-line p-0.5 text-ink-2 hover:border-ink hover:text-ink"><X size={12} /></button>
             </div>
           ))}
           {!structures.length && <div className="px-3 py-2 text-[13px] text-ink-3">No file linked. Upload one.</div>}
         </div>
-        <div className="mt-2"><ErrorNote error={load.error} /></div>
+        <div className="mt-2"><ErrorNote error={load.error ?? removeStructure.error} /></div>
       </div>
 
       <div className="mt-8 opacity-50" aria-disabled="true">
@@ -60,10 +63,13 @@ function StructureStep() {
               <FileText size={14} className="shrink-0 text-ink-2" />
               <span className="min-w-0 flex-1 truncate text-[13px]">{d.title}<span className="mono ml-2 text-[10.5px] text-ink-3">{d.name}</span></span>
               <Button size="sm" disabled>Import</Button>
+              <button title="Remove this entry" onClick={() => removeDoc.mutate(d.name)} className="rounded border border-line p-0.5 text-ink-2 hover:border-ink hover:text-ink"><X size={12} /></button>
             </div>
           ))}
+          {!docs.length && <div className="px-3 py-2 text-[13px] text-ink-3">No document linked. Upload one once the company structure is read.</div>}
         </div>
         <p className="mt-1.5 text-[11.5px] text-ink-3">Available once the company structure has been read.</p>
+        <div className="mt-2"><ErrorNote error={removeDoc.error} /></div>
       </div>
     </div>
   );
@@ -264,9 +270,11 @@ function Loaded({ org }: { org: Org }) {
 function Documents({ org }: { org: Org }) {
   const demo = useQuery({ queryKey: ["demo-docs"], queryFn: () => get<Array<{ name: string; title: string }>>("/org/demo-docs"), staleTime: Infinity }).data ?? [];
   const load = useAct((body: { demo?: string; name?: string; text?: string }) => post<{ added: Record<string, number> }>("/org/documents", body));
+  const removeDoc = useAct((id: string) => del(`/org/documents/${id}`));
+  const removeDemo = useAct((name: string) => del(`/org/demo-docs/${encodeURIComponent(name)}`));
   const file = useRef<HTMLInputElement>(null);
-  const loaded = new Set(org.documents.map((d) => d.name));
-  const rest = demo.filter((d) => !loaded.has(d.name));
+  const imported = org.documents;
+  const rest = demo.filter((d) => !imported.some((x) => x.name === d.name));
   const loadAll = useAct(async () => { for (const d of rest) await post("/org/documents", { demo: d.name }); });
   return (
     <div className="mt-5">
@@ -278,21 +286,29 @@ function Documents({ org }: { org: Org }) {
         </span>
       }>Internal documents</SectionTitle>
       <div className="rounded-[10px] border border-line">
-        {demo.map((d) => (
+        {imported.map((d) => {
+          const sample = demo.find((x) => x.name === d.name);
+          return (
+            <div key={d.id} className="flex items-center gap-2 border-b border-line/60 px-3 py-1.5 last:border-0">
+              <FileText size={14} className="shrink-0 text-ink-2" />
+              <span className="min-w-0 flex-1 truncate text-[13px]">{sample?.title ?? d.name}{sample && <span className="mono ml-2 text-[10.5px] text-ink-3">{d.name}</span>}</span>
+              <Chip tone="mute">read</Chip>
+              <button title="Remove this entry" onClick={() => removeDoc.mutate(d.id)} className="rounded border border-line p-0.5 text-ink-2 hover:border-ink hover:text-ink"><X size={12} /></button>
+            </div>
+          );
+        })}
+        {rest.map((d) => (
           <div key={d.name} className="flex items-center gap-2 border-b border-line/60 px-3 py-1.5 last:border-0">
             <FileText size={14} className="shrink-0 text-ink-2" />
             <span className="min-w-0 flex-1 truncate text-[13px]">{d.title}<span className="mono ml-2 text-[10.5px] text-ink-3">{d.name}</span></span>
-            {loaded.has(d.name) ? <Chip tone="mute">read</Chip> : <Button size="sm" busy={load.isPending && load.variables?.demo === d.name} onClick={() => load.mutate({ demo: d.name })}>Import</Button>}
+            <Button size="sm" busy={load.isPending && load.variables?.demo === d.name} onClick={() => load.mutate({ demo: d.name })}>Import</Button>
+            <button title="Remove this entry" onClick={() => removeDemo.mutate(d.name)} className="rounded border border-line p-0.5 text-ink-2 hover:border-ink hover:text-ink"><X size={12} /></button>
           </div>
         ))}
-        {org.documents.filter((d) => !demo.some((x) => x.name === d.name)).map((d) => (
-          <div key={d.id} className="flex items-center gap-2 border-b border-line/60 px-3 py-1.5 last:border-0">
-            <FileText size={14} className="text-ink-2" /><span className="flex-1 text-[13px]">{d.name}</span><Chip tone="mute">read</Chip>
-          </div>
-        ))}
+        {!imported.length && !rest.length && <div className="px-3 py-2 text-[13px] text-ink-3">No document linked. Upload one.</div>}
       </div>
       <p className="mt-1.5 text-[11.5px] text-ink-3">The sample documents are illustrative and marked as such. What the model extracts arrives as proposals with the quoted passage; nothing is used by a check before a person accepts it.</p>
-      <div className="mt-2"><ErrorNote error={load.error ?? loadAll.error} /></div>
+      <div className="mt-2"><ErrorNote error={load.error ?? loadAll.error ?? removeDoc.error ?? removeDemo.error} /></div>
     </div>
   );
 }
