@@ -26,7 +26,7 @@ Tests exist at two levels (below). `pnpm check` runs everything.
 
 ## Verification loop
 
-Run `pnpm check:fast` after every small change (typecheck, unit tests, leak check) and `pnpm check` before calling a task done (the same plus the smoke test).
+Run `pnpm check:fast` after every small change (typecheck, unit tests, leak check) and `pnpm check` before calling a task done (the same plus the smoke test). The slash command `/verify` (or `/verify fast`) runs it and works through failures.
 
 - **Unit tests** cover the pure logic: the mock provider through `generate()` with every output parsed by its zod schema, `tagFact` and the role regexes, `functionKey`, and the eval helpers (`referenceVerdict`, `isDev`, `normaliseLabel`). When you change that logic, add or adjust a test next to it. They need no database.
 - **Smoke test** (`pnpm smoke`) drops and recreates a throwaway database `hlia_check` on the dev Postgres container (the dev database is not touched), forces the mock provider with no latency, runs the real `demo:prepare`, and asserts: the run finished over every article and annex, no model call failed schema validation, every article has a verdict, and every verdict letter equals `scripts/smoke-baseline.json`. A difference is listed as `Article 9: A -> NA`.
@@ -46,7 +46,7 @@ apps/api/src
   llm/index.ts          runTask(): builds the prompt, calls the provider, validates with zod, retries once, stores every call
   llm/types.ts          TaskName, PromptDef, LlmProvider, and the input type of every step
   llm/prompts/          one file per step, each with a version string; shared.ts holds GROUND_RULES and the block builders
-  llm/providers/        mock.ts (+ mock-knowledge.ts), ollama.ts. Register providers in llm/index.ts
+  llm/providers/        mock.ts (dispatcher), mock-steps/ (one file per step, shared.ts for what steps share), mock-knowledge.ts (keyword tables), ollama.ts. Register providers in llm/index.ts
   demo-prepare.ts       the demo-state script
 apps/web/src            App.tsx (layout), hooks.tsx (app state + react-query hooks), api.ts, components/
 packages/shared/src     zod schemas of every model answer, PERSONAS. This is the contract between prompts, mock, services and UI
@@ -66,7 +66,7 @@ Web app: `App.tsx` has the dark header (tabs 1 to 3 centred, model chip, persona
 1. Add the name to `TaskName` and an input type in `llm/types.ts`.
 2. Add the output zod schema (and its type) to `packages/shared/src/index.ts`.
 3. Add `llm/prompts/<step>.ts` as a `PromptDef` and export it from `prompts/index.ts`. `/meta` and the model drawer list prompts from those exports, so the UI needs no change. Use `GROUND_RULES` and the block builders from `prompts/shared.ts`. **Bump `version` whenever the prompt changes**: stored calls and the `reuse` cache are keyed on it.
-4. Add a `case` in `providers/mock.ts` `generate()`; it must return schema-valid output from `req.input`. Put keyword tables in `mock-knowledge.ts`.
+4. Add `providers/mock-steps/<step>.ts` and a `case` for it in `providers/mock.ts` `generate()`; it must return schema-valid output from `req.input`. Put keyword tables in `mock-knowledge.ts`, helpers several steps use in `mock-steps/shared.ts`. Add a test for it in `mock.test.ts`.
 5. Call it only through `runTask(def, input, { regNodeId })` from a service, never through a provider directly.
 6. `LLM_MODEL_<STEP>` works without code. Document it in `.env.example` and add its pass-through line in `docker-compose.yml`, which lists every step by hand.
 7. Run the verification loop.
