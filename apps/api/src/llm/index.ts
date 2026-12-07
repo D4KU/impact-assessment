@@ -5,11 +5,15 @@ import { env } from "../env";
 import type { LlmProvider, PromptDef, TaskName } from "./types";
 import { mockProvider } from "./providers/mock";
 import { ollamaProvider } from "./providers/ollama";
+import { openaiProvider } from "./providers/openai";
 
 /** Register further providers here (for example Claude or Azure OpenAI). */
 const PROVIDERS: Record<string, () => LlmProvider> = {
   mock: mockProvider,
   ollama: ollamaProvider,
+  // Any OpenAI-compatible endpoint: Gemini, OpenRouter, Groq, DeepSeek, vLLM, LM Studio, ...
+  openai: openaiProvider,
+  compatible: openaiProvider,
 };
 
 let provider: LlmProvider | null = null;
@@ -81,7 +85,9 @@ async function ask<I, O>(def: PromptDef<I, O>, input: I, meta: { regNodeId?: str
         return parsed.data;
       }
       lastError = parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
-      user = `${def.user(input)}\n\nYour previous answer did not match the schema (${lastError}). Answer again with valid JSON.`;
+      // The schema travels in the prompt on the retry too: a provider that ignores response_format has
+      // not seen it, and a model that missed one field is told exactly what the shape is.
+      user = `${def.user(input)}\n\nYour previous answer did not match the schema (${lastError}). The answer must match this JSON schema:\n${JSON.stringify(jsonSchema)}\nAnswer again with valid JSON.`;
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
     } finally {

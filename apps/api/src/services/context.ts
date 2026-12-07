@@ -19,6 +19,21 @@ export function factText(f: { statement: string; source: unknown }): string {
   return src?.type === "answer" && src.question ? `${src.question} Answer: ${f.statement}` : f.statement;
 }
 
+/** A value that changes when a fact the check may use is added, removed or edited. */
+export function factsSignature(facts: Array<{ id: string; updatedAt: Date }>): string {
+  return facts.map((f) => `${f.id}:${f.updatedAt.getTime()}`).join("|");
+}
+
+/** The same signature, read again from the database after a check ran. */
+export async function currentFactsSignature(regulationId: string | null): Promise<string> {
+  const facts = await prisma.fact.findMany({
+    where: { status: "confirmed", OR: [{ regulationId: null }, ...(regulationId ? [{ regulationId }] : [])] },
+    select: { id: true, updatedAt: true },
+    orderBy: { id: "asc" },
+  });
+  return factsSignature(facts);
+}
+
 export async function loadOrgForChecks(regulationId: string | null = null) {
   const [allUnits, functions, processes, sops, facts] = await Promise.all([
     prisma.orgUnit.findMany({ where: { status: "confirmed" }, orderBy: { order: "asc" } }),
@@ -30,6 +45,12 @@ export async function loadOrgForChecks(regulationId: string | null = null) {
   const company = allUnits.find((u) => u.kind === "company");
   const group = allUnits.find((u) => u.kind === "group");
   const businessUnits = allUnits.filter((u) => u.kind === "unit" && u.inScope);
+  /** Answers already given: question text and unit, the same key openQuestions() groups by. */
+  const answeredQuestions = new Set<string>();
+  for (const f of facts) {
+    const src = f.source as { type?: string; question?: string } | null;
+    if (src?.type === "answer" && src.question) answeredQuestions.add(`${src.question}|${f.unitId ?? ""}`);
+  }
   /** The units of the check tree: business units in scope, then the group functions node. */
   const units = [...businessUnits, ...(group ? [group] : [])];
   const unitName = (id: string) => (id === "group" ? group?.name ?? "Group functions" : allUnits.find((u) => u.id === id)?.name ?? id);
@@ -48,7 +69,7 @@ export async function loadOrgForChecks(regulationId: string | null = null) {
   }))].filter(Boolean).join(", ");
   return {
     company, group, businessUnits, units, allUnits, functions, processes, sops, facts, regulationFacts, generalFacts,
-    unitName, parentName, toFactIn, factsOf, scopeName,
+    answeredQuestions, unitName, parentName, toFactIn, factsOf, scopeName,
     functionsOf: (unitId: string) => functions.filter((f) => f.unitId === unitId),
     processesOf: (key: string) => processes.filter((p) => p.ownerFunctionKey === key),
     sopsOf: (processId: string) => sops.filter((s) => s.processId === processId),

@@ -37,6 +37,13 @@ services:
       LLM_MODEL_ORG_EXTRACTION: ${LLM_MODEL_ORG_EXTRACTION:-}
       LLM_MODEL_HANDOFF_SCOPE: ${LLM_MODEL_HANDOFF_SCOPE:-}
       LLM_MODEL_NOTIFICATION: ${LLM_MODEL_NOTIFICATION:-}
+      # Any OpenAI-compatible endpoint (Gemini, OpenRouter, Groq, DeepSeek, vLLM, ...)
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_JSON_MODE: ${LLM_JSON_MODE:-json_schema}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-4096}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-120000}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-}
       MOCK_LATENCY_MS: ${MOCK_LATENCY_MS:-120}
       RUN_CONCURRENCY: ${RUN_CONCURRENCY:-2}
       # Ollama runs on the host (GPU access); the container reaches it through the Docker host gateway

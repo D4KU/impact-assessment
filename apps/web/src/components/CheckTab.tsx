@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ChevronDown, ChevronRight, CircleHelp, Pause, Play, RefreshCw, RotateCcw, ScrollText, ShieldCheck } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { get, nodePath, post, type ArticleTree, type LlmCall, type Question, type Scope, type TreeNode } from "../api";
@@ -129,16 +129,32 @@ function OpenQuestions({ enabled }: { enabled: boolean }) {
   const app = useApp();
   const questions = useQuestions(app.regId, enabled).data ?? [];
   const open = questions.filter((q) => !q.answer);
+  const [expanded, setExpanded] = useState(true);
+  // a question in the tree asks the panel to show itself before the reader is sent to it
+  useEffect(() => {
+    const show = () => setExpanded(true);
+    window.addEventListener("hlia:show-open-questions", show);
+    return () => window.removeEventListener("hlia:show-open-questions", show);
+  }, []);
   if (!enabled || !open.length) return null;
   return (
     <div id="open-questions" className="mt-3 rounded-[10px] border border-lav bg-lav-soft/40 p-4">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <div className="eyebrow">Open questions · {open.length}</div>
+        <button type="button" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded} title={expanded ? "Fold the questions" : "Show the questions"} className="flex items-center gap-1 text-left">
+          {expanded ? <ChevronDown size={14} className="text-ink-2" /> : <ChevronRight size={14} className="text-ink-2" />}
+          <span className="eyebrow">Open questions · {open.length}</span>
+        </button>
         <span className="text-[12px] text-ink-2">An answer becomes a company fact; affected articles are marked for a re-check.</span>
       </div>
-      <div className="mt-2 space-y-2">{open.map((q) => <QuestionCard key={q.id} q={q} />)}</div>
+      {expanded && <div className="mt-2 space-y-2">{open.map((q) => <QuestionCard key={q.id} q={q} />)}</div>}
     </div>
   );
+}
+
+/** A question in an article's tree sends the reader to the panel, opening it first if it was folded. */
+function showOpenQuestions() {
+  window.dispatchEvent(new Event("hlia:show-open-questions"));
+  document.getElementById("open-questions")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function QuestionCard({ q }: { q: Question }) {
@@ -393,7 +409,7 @@ function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: nu
             </div>
           )}
           {!node.blocked && node.effective !== "not" && questions.map((q) => (
-            <button key={q.question} onClick={() => document.getElementById("open-questions")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="mt-1 flex items-start gap-1.5 rounded-[6px] border border-lav bg-lav-soft px-2 py-1 text-left text-[12px] hover:border-ink">
+            <button key={q.question} onClick={showOpenQuestions} className="mt-1 flex items-start gap-1.5 rounded-[6px] border border-lav bg-lav-soft px-2 py-1 text-left text-[12px] hover:border-ink">
               <CircleHelp size={13} className="mt-px shrink-0" /><span>{q.question}{q.askFunction && <span className="text-ink-2"> Ask: {q.askFunction}</span>}</span>
             </button>
           ))}

@@ -72,6 +72,7 @@ UI on http://localhost:5173, API on http://localhost:3001. `pnpm setup:dev` stop
 | `pnpm db:up` | Starts Postgres only and waits until it is healthy |
 | `pnpm db:reset` | Wipes the database, then runs the whole setup again |
 | `pnpm demo:prepare` | Resets the organisation and rebuilds the demo state through the same services the UI calls (`--scope="Diagnosis & Treatment"` names the segment to put in scope) |
+| `pnpm llm:check` | Makes one tiny call to the configured model, to validate endpoint, key and model before a full run |
 | `pnpm typecheck` | Type-checks every package |
 | `pnpm check` | Typecheck, unit tests, leak check and smoke test (the smoke test needs Docker). `pnpm check:fast` leaves the smoke test out |
 | `pnpm test` | Unit tests (vitest) |
@@ -83,6 +84,19 @@ UI on http://localhost:5173, API on http://localhost:3001. `pnpm setup:dev` stop
 ## Use a real model
 
 The app talks to a model through one interface, `LlmProvider` in [apps/api/src/llm/types.ts](apps/api/src/llm/types.ts). Providers are registered in [apps/api/src/llm/index.ts](apps/api/src/llm/index.ts).
+
+**Any OpenAI-compatible API** is registered as `openai`: Gemini, OpenRouter, Groq, DeepSeek, Together, vLLM, LM Studio and others. Set the endpoint, key and model in `.env`; no code change is needed:
+
+```
+LLM_PROVIDER=openai
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+LLM_API_KEY=<Gemini API key>
+LLM_MODEL=gemini-3.1-flash-lite
+LLM_REASONING_EFFORT=minimal
+RUN_CONCURRENCY=4
+```
+
+A full check is about 277 calls and roughly 0.6M input tokens, so one run on Gemini 3.1 Flash-Lite costs around 25 cents; OpenRouter at `https://openrouter.ai/api/v1` with `deepseek/deepseek-v4.1-flash-1017` is about a tenth of that. Set `LLM_REASONING_EFFORT=minimal` on Gemini Flash-Lite: thinking tokens are billed as output. `LLM_JSON_MODE` says how the expected JSON schema is sent (`json_schema` by default; `json_object` or `none` for a provider that refuses it, with the provider falling back on its own). `LLM_MAX_TOKENS` (4096) and `LLM_TIMEOUT_MS` (120000) bound one call. The chip in the top bar names the endpoint from its host (`gemini`, `openrouter`, `local`, ...). Run `pnpm llm:check` first: it makes one tiny call, so a wrong key or model name costs one request instead of 277.
 
 **Ollama** is already registered. It has not been run yet, so expect prompt work on first contact. Install Ollama on the host (it needs the GPU, so it does not run in Docker), pull a model, then set in `.env`:
 
@@ -102,7 +116,7 @@ The steps are `STRUCTURE_EXTRACTION`, `ORG_EXTRACTION`, `REGULATION_FACTS`, `COM
 
 Restart the API (`docker compose up -d` or `pnpm dev`). Containers reach Ollama at `host.docker.internal:11434`; on Linux, start Ollama with `OLLAMA_HOST=0.0.0.0`.
 
-**Another provider** (Claude, Azure OpenAI): add one file in `apps/api/src/llm/providers/` that implements `generate(request)`. The request carries the system prompt, the user prompt and the JSON schema of the expected answer. Register it with one line. Prompts live in `apps/api/src/llm/prompts/`, one file per step, each with a version string that is stored with every call.
+**Another provider** (Claude, Azure OpenAI): a provider that does not speak the OpenAI chat API needs one file in `apps/api/src/llm/providers/` that implements `generate(request)`. The request carries the system prompt, the user prompt and the JSON schema of the expected answer. Register it with one line. Both vendors also offer OpenAI-compatible endpoints, in which case `LLM_PROVIDER=openai` is enough. Prompts live in `apps/api/src/llm/prompts/`, one file per step, each with a version string that is stored with every call.
 
 ## The reference Excel
 

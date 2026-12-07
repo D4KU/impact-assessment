@@ -157,7 +157,7 @@ export async function openQuestions(regulationId: string, actor: Actor = LEAD) {
   for (const n of ctx.assessable) {
     const mine = byArticle.get(n.id);
     if (!mine) continue;
-    const tree = buildTree(ctx, mine);
+    const tree = buildTree(ctx, mine, { keepAnsweredQuestions: true });
     const visit = (t: typeof tree, unitId: string | null) => {
       if (t.blocked || t.effective === "not") return;
       const uid = t.layer === "unit" ? t.key.slice(2) : unitId;

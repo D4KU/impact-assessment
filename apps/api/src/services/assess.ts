@@ -17,7 +17,7 @@ import type { OrgUnit, RegNode } from "@hlia/db";
 import type { NodeState } from "@hlia/shared";
 import { runTask } from "../llm";
 import { branchCheck, companyCheck, unitCheck } from "../llm/prompts";
-import type { Ctx } from "./context";
+import { currentFactsSignature, factsSignature, type Ctx } from "./context";
 
 const toState = (s: string): NodeState => (s === "applies" || s === "responsible" ? "applies" : s === "needs_info" ? "needs_info" : "not");
 
@@ -37,6 +37,7 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
   const produced = new Set<string>();
   const article = ctx.toArticleIn(node);
   const factIds = new Set(ctx.facts.map((f) => f.id));
+  const signatureAtStart = factsSignature(ctx.facts);
 
   const write = async (key: string, layer: string, d: AiData) => {
     const data = {
@@ -150,7 +151,18 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
     if (row.humanState) await prisma.nodeVerdict.update({ where: { id: row.id }, data: { aiState: "unchecked", aiReason: "", stale: false } });
     else await prisma.nodeVerdict.delete({ where: { id: row.id } });
   }
-  if (!opts.unitIds) await prisma.nodeVerdict.updateMany({ where: { regNodeId: node.id }, data: { stale: false } });
+  // If a fact changed while this article was being checked, the verdicts were made from the old set.
+  // They stay visible but marked stale, so the next re-check picks them up: this also covers an
+  // answer entered during a run, for the few articles that were already in flight.
+  const changedDuringCheck = signatureAtStart !== await currentFactsSignature(regulationId);
+  if (changedDuringCheck) {
+    await prisma.nodeVerdict.updateMany({
+      where: { regNodeId: node.id, ...(opts.unitIds ? { key: { in: [...produced] } } : {}) },
+      data: { stale: true },
+    });
+  } else if (!opts.unitIds) {
+    await prisma.nodeVerdict.updateMany({ where: { regNodeId: node.id }, data: { stale: false } });
+  }
 
   // a verification covers the verdicts as they were: if a re-check changed any of them, a person has to look again
   const before = new Map(existing.map((r) => [r.key, r.humanState ?? r.aiState]));

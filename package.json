@@ -20,6 +20,8 @@
     "db:migrate": "pnpm --filter @hlia/db run push",
     "ingest": "pnpm --filter @hlia/db run ingest",
     "demo:prepare": "pnpm --filter api run demo:prepare",
+    "llm:check": "pnpm --filter api run llm:check",
+    "export:answers": "pnpm --filter api run export:answers",
     "eval": "pnpm --filter @hlia/eval run eval",
     "eval:leakcheck": "pnpm --filter @hlia/eval run leakcheck",
     "docker:up": "docker compose up --build -d",

@@ -46,8 +46,9 @@ apps/api/src
   llm/index.ts          runTask(): builds the prompt, calls the provider, validates with zod, retries once, stores every call
   llm/types.ts          TaskName, PromptDef, LlmProvider, and the input type of every step
   llm/prompts/          one file per step, each with a version string; shared.ts holds GROUND_RULES and the block builders
-  llm/providers/        mock.ts (dispatcher), mock-steps/ (one file per step, shared.ts for what steps share), mock-knowledge.ts (keyword tables), ollama.ts. Register providers in llm/index.ts
+  llm/providers/        mock.ts (dispatcher), mock-steps/ (one file per step, shared.ts for what steps share), mock-knowledge.ts (keyword tables), ollama.ts, openai.ts (any OpenAI-compatible API: Gemini, OpenRouter, Groq, vLLM, ...). Register providers in llm/index.ts
   demo-prepare.ts       the demo-state script
+  llm-check.ts          one tiny call to the configured model (pnpm llm:check), to validate endpoint, key and model
 apps/web/src            App.tsx (layout), hooks.tsx (app state + react-query hooks), api.ts, components/
 packages/shared/src     zod schemas of every model answer, PERSONAS. This is the contract between prompts, mock, services and UI
 packages/db             prisma/schema.prisma, seed, EUR-Lex ingestion

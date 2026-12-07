@@ -25,20 +25,26 @@ export type TreeNode = {
 };
 
 /** Builds the tree company > units > functions > processes and lays the verdict rows of one article over it. */
-export function buildTree(ctx: Ctx, rows: NodeVerdict[]): TreeNode {
+export function buildTree(ctx: Ctx, rows: NodeVerdict[], opts: { keepAnsweredQuestions?: boolean } = {}): TreeNode {
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const statements = new Map(ctx.facts.map((f) => [f.id, factText(f)]));
 
-  const make = (key: string, layer: TreeNode["layer"], label: string, sublabel: string, parentOk: boolean, extra: any = {}): TreeNode => {
+  const make = (key: string, layer: TreeNode["layer"], label: string, sublabel: string, parentOk: boolean, extra: any = {}, unitId: string | null = null): TreeNode => {
     const r = byKey.get(key);
     const effective = ((r?.humanState ?? r?.aiState) as NodeState) ?? "unchecked";
+    const merged = { ...((r?.extra as any) ?? {}), ...extra };
+    // A question that has been answered is no longer open, even before the article is re-checked.
+    // The stored model answer keeps its question list; the answer fact decides what the reader sees.
+    if (!opts.keepAnsweredQuestions && Array.isArray(merged.openQuestions)) {
+      merged.openQuestions = merged.openQuestions.filter((q: any) => !ctx.answeredQuestions.has(`${q?.question}|${unitId ?? ""}`));
+    }
     return {
       key, layer, label, sublabel,
       ai: r ? { state: r.aiState as NodeState, by: r.aiBy, reason: r.aiReason, confidence: r.confidence } : null,
       human: r?.humanState ? { state: r.humanState as NodeState, by: r.humanBy ?? "", at: r.humanAt?.toISOString() ?? "", comment: r.humanComment ?? "" } : null,
       effective, blocked: !parentOk,
       facts: (r?.citedFactIds ?? []).filter((id) => statements.has(id)).map((id) => ({ id, statement: statements.get(id)! })),
-      extra: { ...((r?.extra as any) ?? {}), ...extra },
+      extra: merged,
       stale: r?.stale ?? false, canCheckBranch: false, canEdit: true, children: [],
     };
   };
@@ -46,14 +52,14 @@ export function buildTree(ctx: Ctx, rows: NodeVerdict[]): TreeNode {
   const root = make("company", "company", ctx.companyName, "Company", true);
   const rootOk = root.effective === "applies";
   for (const u of ctx.units) {
-    const unit = make(`u:${u.id}`, "unit", u.name, u.kind === "group" ? "Company level" : ctx.parentName(u.id), rootOk);
+    const unit = make(`u:${u.id}`, "unit", u.name, u.kind === "group" ? "Company level" : ctx.parentName(u.id), rootOk, {}, u.id);
     const unitOk = rootOk && unit.effective === "applies";
     for (const f of ctx.functionsOf(u.id)) {
-      const fn = make(`f:${f.id}`, "function", f.name, f.ownerName, unitOk, { ownerName: f.ownerName });
+      const fn = make(`f:${f.id}`, "function", f.name, f.ownerName, unitOk, { ownerName: f.ownerName }, u.id);
       const fnOk = unitOk && fn.effective === "applies";
       for (const p of ctx.processesOf(f.key)) {
         const sops = ctx.sopsOf(p.id).map((s) => ({ id: s.id, title: s.title }));
-        fn.children.push(make(`p:${f.id}:${p.id}`, "process", `${p.id} ${p.name}`, "", fnOk, { processId: p.id, sops }));
+        fn.children.push(make(`p:${f.id}:${p.id}`, "process", `${p.id} ${p.name}`, "", fnOk, { processId: p.id, sops }, u.id));
       }
       fn.canCheckBranch = fnOk && fn.children.length > 0 && fn.children.every((c) => !c.ai || c.ai.state === "unchecked");
       unit.children.push(fn);
@@ -87,10 +93,12 @@ export function letterOf(tree: TreeNode): Letter {
   return "NA";
 }
 
-/** True when a node that is not greyed still waits for information. */
+/** True when a node that is not greyed still carries a question nobody has answered. */
 export function hasOpenQuestion(tree: TreeNode): boolean {
   let open = false;
-  walk(tree, (n) => { if (!n.blocked && n.effective === "needs_info") open = true; });
+  walk(tree, (n) => {
+    if (!n.blocked && n.effective !== "not" && Array.isArray(n.extra?.openQuestions) && n.extra.openQuestions.length > 0) open = true;
+  });
   return open;
 }
 

@@ -87,7 +87,9 @@ async function loop(runId: string) {
         const node = targets[next++];
         if (!node) return;
         try {
-          await assessArticle(ctx, node);
+          // Facts may have changed since the run started (an answer becomes one): read them per article,
+          // so the rest of the run works from the answer instead of the snapshot it started with.
+          await assessArticle(await loadContext(run.regulationId), node);
         } catch (e) {
           // one failed article must not stop the run; it stays visible as unchecked with the error
           const msg = e instanceof Error ? e.message : String(e);
