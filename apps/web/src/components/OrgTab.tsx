@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, FileText, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FileText, Plus, Trash2, Upload, X } from "lucide-react";
 import { del, get, post, type Fact, type Org, type OrgUnit, type Source } from "../api";
 import { useAct, useOrg } from "../hooks";
 import { Button, Chip, cx, Empty, ErrorNote, SectionTitle, Spinner } from "./ui";
@@ -10,29 +10,60 @@ import { RegulationFactGroups } from "./RegulationFacts";
 export function OrgTab() {
   const org = useOrg();
   if (!org.data) return <div className="p-6"><Spinner /></div>;
-  if (!org.data.units.length) return <CompanySearch />;
+  if (!org.data.units.length) return <StructureStep />;
   return <Loaded org={org.data} />;
 }
 
-function CompanySearch() {
-  const [q, setQ] = useState("Philips");
-  const search = useAct(() => post("/org/search", { query: q }));
+/**
+ * The first step: a file that describes the company's structure. The card for internal documents is shown below it
+ * but stays off until the structure exists, because documents refer to business units by name.
+ */
+function StructureStep() {
+  const structures = useQuery({ queryKey: ["demo-structure"], queryFn: () => get<Array<{ name: string; title: string }>>("/org/demo-structure"), staleTime: Infinity }).data ?? [];
+  const docs = useQuery({ queryKey: ["demo-docs"], queryFn: () => get<Array<{ name: string; title: string }>>("/org/demo-docs"), staleTime: Infinity }).data ?? [];
+  const load = useAct((body: { demo?: string; name?: string; text?: string }) => post("/org/structure", body));
+  const file = useRef<HTMLInputElement>(null);
   return (
-    <div className="mx-auto max-w-xl px-6 py-16">
+    <div className="mx-auto max-w-2xl px-6 py-12">
       <div className="eyebrow">Step 1 · Organisation</div>
-      <h2 className="mt-2 text-[24px] leading-tight">Which company is being assessed?</h2>
+      <h2 className="mt-2 text-[24px] leading-tight">Start with the company structure</h2>
       <p className="mt-2 text-[13.5px] text-ink-2">
-        The app starts from what the company publishes about itself: group, segments, businesses and business units. Internal documents then add functions, owners, processes and SOPs.
+        A file that names the company, its segments, businesses and business units. Internal documents come after it and add functions, owners, processes and SOPs, because they refer to business units by name.
       </p>
-      <form className="mt-5 flex gap-2" onSubmit={(e) => { e.preventDefault(); search.mutate(); }}>
-        <div className="flex h-9 flex-1 items-center gap-2 rounded-[6px] border border-line px-2.5 focus-within:border-ink">
-          <Search size={15} className="text-ink-2" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} className="h-full flex-1 bg-transparent outline-none" placeholder="Company name" />
+
+      <div className="mt-6">
+        <SectionTitle right={
+          <span>
+            <Button size="sm" onClick={() => file.current?.click()}><Upload size={12} /> Upload text or Markdown</Button>
+            <input ref={file} type="file" accept=".md,.txt" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) load.mutate({ name: f.name, text: await f.text() }); e.target.value = ""; }} />
+          </span>
+        }>Company structure</SectionTitle>
+        <div className="rounded-[10px] border border-line">
+          {structures.map((s) => (
+            <div key={s.name} className="flex items-center gap-2 px-3 py-1.5">
+              <FileText size={14} className="shrink-0 text-ink-2" />
+              <span className="min-w-0 flex-1 truncate text-[13px]">{s.title}<span className="mono ml-2 text-[10.5px] text-ink-3">{s.name}</span></span>
+              <Button size="sm" variant="primary" busy={load.isPending && load.variables?.demo === s.name} onClick={() => load.mutate({ demo: s.name })}>Import</Button>
+            </div>
+          ))}
+          {!structures.length && <div className="px-3 py-2 text-[13px] text-ink-3">No file linked. Upload one.</div>}
         </div>
-        <Button variant="primary" busy={search.isPending} className="h-9">Load public structure</Button>
-      </form>
-      <div className="mt-3"><ErrorNote error={search.error} /></div>
-      <p className="mt-4 text-[12px] text-ink-3">Prototype: the public structure comes from a prepared research snapshot with sources, not from a live web search.</p>
+        <div className="mt-2"><ErrorNote error={load.error} /></div>
+      </div>
+
+      <div className="mt-8 opacity-50" aria-disabled="true">
+        <SectionTitle right={<Button size="sm" disabled><Upload size={12} /> Upload text or Markdown</Button>}>Internal documents</SectionTitle>
+        <div className="rounded-[10px] border border-line">
+          {docs.map((d) => (
+            <div key={d.name} className="flex items-center gap-2 border-b border-line/60 px-3 py-1.5 last:border-0">
+              <FileText size={14} className="shrink-0 text-ink-2" />
+              <span className="min-w-0 flex-1 truncate text-[13px]">{d.title}<span className="mono ml-2 text-[10.5px] text-ink-3">{d.name}</span></span>
+              <Button size="sm" disabled>Import</Button>
+            </div>
+          ))}
+        </div>
+        <p className="mt-1.5 text-[11.5px] text-ink-3">Available once the company structure has been read.</p>
+      </div>
     </div>
   );
 }
@@ -164,7 +195,7 @@ function Documents({ org }: { org: Org }) {
           <div key={d.name} className="flex items-center gap-2 border-b border-line/60 px-3 py-1.5 last:border-0">
             <FileText size={14} className="shrink-0 text-ink-2" />
             <span className="min-w-0 flex-1 truncate text-[13px]">{d.title}<span className="mono ml-2 text-[10.5px] text-ink-3">{d.name}</span></span>
-            {loaded.has(d.name) ? <Chip tone="mute">read</Chip> : <Button size="sm" busy={load.isPending && load.variables?.demo === d.name} onClick={() => load.mutate({ demo: d.name })}>Read with model</Button>}
+            {loaded.has(d.name) ? <Chip tone="mute">read</Chip> : <Button size="sm" busy={load.isPending && load.variables?.demo === d.name} onClick={() => load.mutate({ demo: d.name })}>Import</Button>}
           </div>
         ))}
         {org.documents.filter((d) => !demo.some((x) => x.name === d.name)).map((d) => (

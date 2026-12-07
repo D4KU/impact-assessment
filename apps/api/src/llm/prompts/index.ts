@@ -1,3 +1,4 @@
+export { structureExtraction } from "./structure-extraction";
 export { orgExtraction } from "./org-extraction";
 export { regulationFacts } from "./regulation-facts";
 export { companyCheck } from "./company-check";

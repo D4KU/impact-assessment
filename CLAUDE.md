@@ -52,12 +52,12 @@ apps/web/src            App.tsx (layout), hooks.tsx (app state + react-query hoo
 packages/shared/src     zod schemas of every model answer, PERSONAS. This is the contract between prompts, mock, services and UI
 packages/db             prisma/schema.prisma, seed, EUR-Lex ingestion
 packages/eval           eval.ts, leakcheck.ts, verdict.ts (pure rules, tested), reference.ts (the only code that opens the reference Excel)
-data/                   regulations (parsed trees), public (Philips structure snapshot), demo-docs (invented sample documents)
+data/                   regulations (parsed trees), demo-structure (company structure file, read first), demo-docs (invented sample documents)
 scripts/                setup-dev.mjs, smoke.mjs, check.mjs (Node, run the same in PowerShell and Unix); smoke-baseline.json
 docs/DESIGN_SPEC.md     design and decisions (see "Spec" below)
 ```
 
-The pipeline, in order: S0 `org_extraction`, S1 `regulation_facts`, then per article S2 `company_check`, S3 `unit_check`, S4 `branch_check` (`CHECK_TASKS` in `llm/index.ts`), then S5 `handoff_scope` and S6 `notification` (both in `prompts/text-steps.ts`). A verdict may only cite company **facts** by id. What a company is under a regulation is itself a set of facts tagged with that regulation (spec D33).
+The pipeline, in order: S0 `structure_extraction` (the company structure file, read first, confirmed on read; internal documents are refused until it exists), S0 `org_extraction` (internal documents, arrive as proposals), S1 `regulation_facts`, then per article S2 `company_check`, S3 `unit_check`, S4 `branch_check` (`CHECK_TASKS` in `llm/index.ts`), then S5 `handoff_scope` and S6 `notification` (both in `prompts/text-steps.ts`). A verdict may only cite company **facts** by id. What a company is under a regulation is itself a set of facts tagged with that regulation (spec D33).
 
 Web app: `App.tsx` has the dark header (tabs 1 to 3 centred, model chip, persona menu) over three resizable columns: table of contents (`Library`), article text (`Reader`, toggled from the Library header, shown on every tab), and the tab panel. Unanswered questions are listed at the top of the Check tab, not in a tab of their own. `hooks.tsx` holds `regId`, `nodeId`, `tab` in a context; `useAct` invalidates all queries after any mutation, so no manual cache wiring. Tailwind v4 with hand-written components in `components/ui.tsx` (no shadcn install). The Organisation tab uses a container query to stack its columns when the panel is narrow.
 

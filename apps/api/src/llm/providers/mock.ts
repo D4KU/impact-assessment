@@ -13,12 +13,13 @@
 import { env } from "../../env";
 import type {
   BranchCheckIn, CompanyCheckIn, HandoffScopeIn, LlmProvider, NotificationIn, OrgExtractionIn, ProviderRequest,
-  RegulationFactsIn, UnitCheckIn,
+  RegulationFactsIn, StructureExtractionIn, UnitCheckIn,
 } from "../types";
 import { branchCheck } from "./mock-steps/branch-check";
 import { companyCheck } from "./mock-steps/company-check";
 import { orgExtraction } from "./mock-steps/org-extraction";
 import { regulationFacts } from "./mock-steps/regulation-facts";
+import { structureExtraction } from "./mock-steps/structure-extraction";
 import { handoffScope, notification } from "./mock-steps/templates";
 import { unitCheck } from "./mock-steps/unit-check";
 
@@ -33,6 +34,7 @@ export function mockProvider(): LlmProvider {
     async generate(req: ProviderRequest): Promise<unknown> {
       if (env.mockLatencyMs > 0) await sleep(env.mockLatencyMs);
       switch (req.task) {
+        case "structure_extraction": return structureExtraction(req.input as StructureExtractionIn);
         case "org_extraction": return orgExtraction(req.input as OrgExtractionIn);
         case "regulation_facts": return regulationFacts(req.input as RegulationFactsIn);
         case "company_check": return companyCheck(req.input as CompanyCheckIn);

@@ -67,7 +67,17 @@ api.get("/nodes/:id", h(async (req) => {
 
 // ------------------------------------------------------------ organisation
 api.get("/org", h(async () => org.getOrg()));
-api.post("/org/search", leadOnly("load a company"), h(async (req) => org.searchCompany(String(req.body.query ?? ""))));
+api.get("/org/demo-structure", h(async () => org.demoStructure().map((d) => ({ name: d.name, title: d.text.split("\n")[0].replace(/^#\s*/, "") }))));
+api.post("/org/structure", leadOnly("load the company structure"), h(async (req) => {
+  if (req.body.demo) {
+    const file = org.demoStructure().find((d) => d.name === req.body.demo);
+    if (!file) throw new org.HttpError(404, "Unknown demo structure file");
+    return org.ingestStructure(file.name, file.text);
+  }
+  const { name, text } = req.body;
+  if (!name || !text) throw new org.HttpError(400, "name and text are required");
+  return org.ingestStructure(String(name), String(text));
+}));
 api.get("/org/demo-docs", h(async () => org.demoDocs().map((d) => ({ name: d.name, size: d.text.length, title: d.text.split("\n")[0].replace(/^#\s*/, "") }))));
 api.post("/org/documents", leadOnly("read documents into the organisation"), h(async (req) => {
   if (req.body.demo) {

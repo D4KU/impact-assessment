@@ -19,6 +19,39 @@ export const Confidence = z.enum(["low", "medium", "high"]);
 /** State vocabulary used on every tree node, whatever the layer. */
 export type NodeState = "applies" | "not" | "needs_info" | "unchecked";
 
+// ------------------------------------------------------------ S0 company structure (first step, before any internal document)
+
+/**
+ * The structure of a company as a file describes it: company, segments, businesses, business units with their
+ * aliases and product lines, and the facts about the company as a whole. Read once, before any internal document:
+ * the documents that follow refer to business units by name.
+ */
+export const StructureExtraction = z.object({
+  source: z.string().describe("Name of the publication or document the structure is taken from, as the document states it. Empty if it names none."),
+  company: z.object({
+    name: z.string().describe("Name of the company"),
+    note: z.string().describe("A short note such as the legal entity, empty if none"),
+  }),
+  group: z.object({ name: z.string(), note: z.string() }).nullable()
+    .describe("The company-level node for functions that serve every segment, or null if the document names none"),
+  segments: z.array(z.object({ name: z.string(), note: z.string() })),
+  businesses: z.array(z.object({
+    segment: z.string().describe("Name of the segment, as listed under segments"),
+    name: z.string(),
+  })),
+  units: z.array(z.object({
+    segment: z.string(),
+    business: z.string().describe("Name of the business, as listed under businesses"),
+    name: z.string().describe("Name of the business unit"),
+    aliases: z.array(z.string()).describe("Other names or abbreviations the document gives for the unit"),
+    productLines: z.array(z.string()),
+  })),
+  facts: z.array(z.object({
+    statement: z.string().describe("One statement about the company as a whole. Never a conclusion about a regulation."),
+  })),
+});
+export type StructureExtraction = z.infer<typeof StructureExtraction>;
+
 // ------------------------------------------------------------ S0 organisation extraction
 
 export const OrgExtraction = z.object({

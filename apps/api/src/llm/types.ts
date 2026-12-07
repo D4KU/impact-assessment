@@ -1,6 +1,7 @@
 import type { z } from "zod";
 
 export type TaskName =
+  | "structure_extraction"
   | "org_extraction"
   | "regulation_facts"
   | "company_check"
@@ -57,6 +58,7 @@ export type RegulationIn = { id: string; title: string; shortTitle: string };
 export type ArticleIn = { id: string; label: string; title: string; path: string; text: string };
 export type FactIn = { id: string; unitId: string | null; unitName: string; statement: string; tags: string[] };
 
+export type StructureExtractionIn = { documentName: string; text: string };
 export type OrgExtractionIn = { documentName: string; text: string; knownUnits: string[] };
 
 export type RegulationFactsIn = {

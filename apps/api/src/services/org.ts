@@ -4,7 +4,7 @@ import { prisma } from "@hlia/db";
 import { functionKey, slug } from "@hlia/shared";
 import { env } from "../env";
 import { runTask } from "../llm";
-import { orgExtraction } from "../llm/prompts";
+import { orgExtraction, structureExtraction } from "../llm/prompts";
 import { tagFact } from "../llm/providers/mock-knowledge";
 
 export class HttpError extends Error {
@@ -56,37 +56,60 @@ export async function getOrg() {
   return { units, functions, processes, sops, facts, documents, pending };
 }
 
-// ------------------------------------------------------------ public snapshot
+// ------------------------------------------------------------ company structure (the first step)
 
-export async function searchCompany(query: string) {
-  const file = join(env.dataDir, "public");
-  const snapshots = readdirSync(file).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(file, f), "utf8")));
-  const snap = snapshots.find((s) => s.match.some((m: string) => query.trim().toLowerCase().includes(m) || m.includes(query.trim().toLowerCase())));
-  if (!query.trim() || !snap) throw new HttpError(404, `No public-research snapshot for "${query}". Snapshots exist for: ${snapshots.map((s) => s.company.name).join(", ")}.`);
+export function demoStructure() {
+  const dir = join(env.dataDir, "demo-structure");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith(".md")).sort().map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") }));
+}
+
+/**
+ * S0, first step: read the company structure file. Everything it states is confirmed, because choosing the file is
+ * the decision. Internal documents come after it and refer to the business units it creates by name.
+ */
+export async function ingestStructure(name: string, text: string) {
   if (await prisma.orgUnit.count()) throw new HttpError(409, "An organisation is already loaded. Reset it first.");
+  const r = await runTask(structureExtraction, { documentName: name, text });
+  const company = r.company.name.trim();
+  if (!company) throw new HttpError(400, "No company found in this file. It needs a table with the columns Level, Name and Note, and a row with the level Company.");
 
-  const src = (ref: string, confidence = "confirmed") => ({ type: "public", ref, asOf: snap.asOf, confidence });
+  const src = { type: "document", ref: r.source.trim() || name };
   const rows: any[] = [];
+  const seen = new Set<string>();
   let order = 0;
-  rows.push({ id: snap.company.id, parentId: null, kind: "company", name: snap.company.name, note: snap.company.note, source: src(snap.sources[0].ref), order: order++ });
-  rows.push({ id: snap.group.id, parentId: snap.company.id, kind: "group", name: snap.group.name, note: snap.group.note, source: src(snap.group.ref), order: order++ });
-  for (const seg of snap.segments) {
-    rows.push({ id: seg.id, parentId: snap.company.id, kind: "segment", name: seg.name, note: seg.note ?? "", source: src(snap.sources[0].ref), order: order++ });
-    for (const biz of seg.businesses) {
-      rows.push({ id: biz.id, parentId: seg.id, kind: "business", name: biz.name, note: "", source: src(snap.sources[0].ref), order: order++ });
-      for (const u of biz.units) {
-        rows.push({ id: u.id, parentId: biz.id, kind: "unit", name: u.name, note: "", source: { ...src(snap.sources[0].ref), aliases: u.aliases ?? [] }, order: order++ });
-        for (const pl of u.productLines ?? []) {
-          rows.push({ id: `pl-${u.id}-${slug(pl).slice(0, 40)}`, parentId: u.id, kind: "product_line", name: pl, note: "", source: src(snap.sources[0].ref), order: order++ });
-        }
-      }
-    }
+  const add = (row: any) => {
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
+    rows.push({ source: src, status: "confirmed", ...row, order: order++ });
+    return true;
+  };
+  const segId = (s: string) => `seg-${slug(s)}`;
+  const bizId = (s: string, b: string) => `biz-${slug(s)}-${slug(b)}`;
+  const companyId = slug(company);
+
+  add({ id: companyId, parentId: null, kind: "company", name: company, note: r.company.note });
+  add({ id: "group", parentId: companyId, kind: "group", name: r.group?.name.trim() || "Group functions", note: r.group?.note ?? "" });
+  const ensureSegment = (n: string, note = "") => add({ id: segId(n), parentId: companyId, kind: "segment", name: n, note });
+  const ensureBusiness = (segment: string, n: string) => {
+    ensureSegment(segment);
+    add({ id: bizId(segment, n), parentId: segId(segment), kind: "business", name: n, note: "" });
+  };
+
+  for (const s of r.segments) ensureSegment(s.name.trim(), s.note);
+  for (const b of r.businesses) ensureBusiness(b.segment.trim(), b.name.trim());
+  for (const u of r.units) {
+    const segment = u.segment.trim(), business = u.business.trim();
+    ensureBusiness(segment, business);
+    const id = `bu-${slug(u.name)}`;
+    if (!add({ id, parentId: bizId(segment, business), kind: "unit", name: u.name.trim(), note: "", source: { ...src, aliases: u.aliases } })) continue;
+    for (const pl of u.productLines) add({ id: `pl-${id}-${slug(pl).slice(0, 40)}`, parentId: id, kind: "product_line", name: pl, note: "" });
   }
   await prisma.orgUnit.createMany({ data: rows });
-  for (const f of snap.facts) {
-    await createFact({ unitId: null, statement: f.statement, status: "confirmed", source: src(f.ref, f.confidence) });
+  for (const f of r.facts) {
+    if (f.statement.trim()) await createFact({ unitId: null, statement: f.statement, status: "confirmed", source: src });
   }
-  return { company: snap.company.name, asOf: snap.asOf, units: rows.length, sources: snap.sources, note: snap.note };
+  return { company, source: src.ref, nodes: rows.length, facts: r.facts.filter((f) => f.statement.trim()).length };
 }
 
 // ------------------------------------------------------------ documents

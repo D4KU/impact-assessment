@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BranchCheckResult, CompanyCheckResult, HandoffScope, NotificationDraft, OrgExtraction, RegulationFacts, UnitCheckResult,
+  BranchCheckResult, CompanyCheckResult, HandoffScope, NotificationDraft, OrgExtraction, RegulationFacts, StructureExtraction, UnitCheckResult,
 } from "@hlia/shared";
 import { mockProvider } from "./mock";
 import { tagFact } from "./mock-knowledge";
@@ -306,6 +306,61 @@ describe("regulation_facts", () => {
     const r = await derive({ facts: [facts[0]!] });
     expect(r.facts.some((f) => f.statement.includes("is in scope"))).toBe(false);
     expect(r.openQuestions.length).toBeGreaterThan(0);
+  });
+});
+
+// ------------------------------------------------------------ S0: company structure file
+
+describe("structure_extraction", () => {
+  const read = async (text: string) => StructureExtraction.parse(await run("structure_extraction", { documentName: "structure.md", text }));
+
+  it("reads source, company, group, segments, businesses, units with aliases and product lines, and facts", async () => {
+    const r = await read([
+      "# Company structure: Royal Philips",
+      "> Source: Philips Annual Report 2025",
+      "",
+      "| Level | Name | Note |",
+      "|---|---|---|",
+      "| Company | Royal Philips | Koninklijke Philips N.V. |",
+      "| Group | Group functions | Serve all segments |",
+      "| Segment | Connected Care | |",
+      "",
+      "| Segment | Business | Business unit | Aliases | Product lines |",
+      "|---|---|---|---|---|",
+      "| Connected Care | Monitoring | Hospital Patient Monitoring | HPM | Bedside monitors; Central monitoring |",
+      "| Connected Care | Sleep & Respiratory Care | | | |",
+      "",
+      "## Facts: Company",
+      "- Royal Philips is established in the Netherlands.",
+    ].join("\n"));
+    expect(r.source).toBe("Philips Annual Report 2025");
+    expect(r.company).toEqual({ name: "Royal Philips", note: "Koninklijke Philips N.V." });
+    expect(r.group).toEqual({ name: "Group functions", note: "Serve all segments" });
+    expect(r.segments).toEqual([{ name: "Connected Care", note: "" }]);
+    expect(r.businesses.map((b) => b.name)).toEqual(["Monitoring", "Sleep & Respiratory Care"]);
+    expect(r.units).toEqual([{
+      segment: "Connected Care", business: "Monitoring", name: "Hospital Patient Monitoring",
+      aliases: ["HPM"], productLines: ["Bedside monitors", "Central monitoring"],
+    }]);
+    expect(r.facts).toEqual([{ statement: "Royal Philips is established in the Netherlands." }]);
+  });
+
+  it("keeps a business that has no unit, and lists a business once however many units it has", async () => {
+    const r = await read([
+      "| Segment | Business | Business unit | Aliases | Product lines |",
+      "|---|---|---|---|---|",
+      "| A | B | U1 | | |",
+      "| A | B | U2 | | |",
+    ].join("\n"));
+    expect(r.businesses).toEqual([{ segment: "A", name: "B" }]);
+    expect(r.units.map((u) => u.name)).toEqual(["U1", "U2"]);
+  });
+
+  it("returns an empty company name, and nothing else, for text with no structure", async () => {
+    const r = await read("Just a paragraph.");
+    expect(r.company.name).toBe("");
+    expect(r.units).toEqual([]);
+    expect(r.facts).toEqual([]);
   });
 });
 

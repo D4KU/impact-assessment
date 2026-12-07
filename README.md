@@ -34,7 +34,7 @@ Ports: UI 8088, API 3001, Postgres 5433. If one is taken, set `WEB_HOST_PORT` or
 
 ## The demo path by hand
 
-1. **Organisation.** Type "Philips" and load the public structure. Read the four sample documents; the model's extractions arrive as proposals with the quoted passage. Accept them, tick *Diagnosis & Treatment* to put its six business units in scope, continue to the check. Nothing is locked; the check reads the organisation as it stands.
+1. **Organisation.** Import the company structure file (*Import*): the company, its segments, businesses, business units and product lines arrive confirmed, with the source named in the file. The card for internal documents below it switches on once the structure exists. Read the four sample documents; the model's extractions arrive as proposals with the quoted passage. Accept them, tick *Diagnosis & Treatment* to put its six business units in scope, continue to the check. Nothing is locked; the check reads the organisation as it stands.
 2. **Check.** Let the model state how Philips falls under the regulation. The answer is a handful of plain facts ("is a provider through …", "is not a distributor"), shown once before the first run. They are kept in the Organisation tab, on the company, under "Under the EU AI Act": edit, remove or add one there if it is wrong. Then check all articles; verdicts tick into the table of contents. Starting the run is the sign-off.
 3. **Review.** Open an article. The first row gives the answer in words ("Applies to Royal Philips") with the reason and the facts it rests on. Below it the tree shows business units, functions and processes, each row with one line of reason. Click any row for its verdict: the cited facts and the confidence on the company and unit rows, what the decision was made from on function and process rows. Hover a row to exclude it or bring it back; deciding against the model asks for a short reason; revert returns to the model's verdict; "Check this branch" fills in what lies below a node you brought back. Verify the article when it is right.
 4. **Questions.** Open questions appear at the top of the Check tab, above the run status. Answer one (for example the device class of Image Guided Therapy Devices). The answer becomes a company fact, visible in the Organisation tab; the affected articles are marked, and the button "Re-check n · facts changed" updates only those. If the answer changes how the company falls under the regulation, the re-check works that out first.
@@ -42,7 +42,7 @@ Ports: UI 8088, API 3001, Postgres 5433. If one is taken, set `WEB_HOST_PORT` or
 
 6. **Another user.** Switch to Anita Rao in the top bar. She owns R&D in Computed Tomography and sees only the articles, rows, questions and hand-off of that function, and can only decide on its rows.
 
-The chip "Mock model" in the top bar shows the seven prompts and the latest calls. "Model calls" on an article shows what was sent and what came back for that article.
+The chip "Mock model" in the top bar shows the eight prompts and the latest calls. "Model calls" on an article shows what was sent and what came back for that article.
 
 `pnpm demo:prepare --until=org` stops after the organisation, `--until=company` after the regulation facts, to show the later steps live.
 
@@ -71,7 +71,7 @@ UI on http://localhost:5173, API on http://localhost:3001. `pnpm setup:dev` stop
 | `pnpm setup:dev --no-demo` | Same as setup, without the demo state (faster) |
 | `pnpm db:up` | Starts Postgres only and waits until it is healthy |
 | `pnpm db:reset` | Wipes the database, then runs the whole setup again |
-| `pnpm demo:prepare` | Resets the organisation and rebuilds the demo state through the same services the UI calls |
+| `pnpm demo:prepare` | Resets the organisation and rebuilds the demo state through the same services the UI calls (`--scope="Diagnosis & Treatment"` names the segment to put in scope) |
 | `pnpm typecheck` | Type-checks every package |
 | `pnpm check` | Typecheck, unit tests, leak check and smoke test (the smoke test needs Docker). `pnpm check:fast` leaves the smoke test out |
 | `pnpm test` | Unit tests (vitest) |
@@ -98,7 +98,7 @@ A step can have its own model, for example a smaller one for the many decisions 
 LLM_MODEL_BRANCH_CHECK=<name of a smaller model>
 ```
 
-The steps are `ORG_EXTRACTION`, `REGULATION_FACTS`, `COMPANY_CHECK`, `UNIT_CHECK`, `BRANCH_CHECK`, `HANDOFF_SCOPE` and `NOTIFICATION`. To compare two set-ups, check all articles with each and run `pnpm eval` after each: the report in `eval/out/` carries the model in its name. The mock ignores these settings.
+The steps are `STRUCTURE_EXTRACTION`, `ORG_EXTRACTION`, `REGULATION_FACTS`, `COMPANY_CHECK`, `UNIT_CHECK`, `BRANCH_CHECK`, `HANDOFF_SCOPE` and `NOTIFICATION`. To compare two set-ups, check all articles with each and run `pnpm eval` after each: the report in `eval/out/` carries the model in its name. The mock ignores these settings.
 
 Restart the API (`docker compose up -d` or `pnpm dev`). Containers reach Ollama at `host.docker.internal:11434`; on Linux, start Ollama with `OLLAMA_HOST=0.0.0.0`.
 
@@ -118,7 +118,7 @@ packages/shared   zod schemas of every model answer
 packages/eval     leak check and comparison with the reference Excel
 scripts           setup, smoke test and check (Node scripts); the smoke test's recorded baseline
 data/regulations  EU AI Act and EU MDR as parsed trees
-data/public       public snapshot of Philips' structure, with sources
+data/demo-structure  the company structure file the demo reads first (Markdown tables; source: Philips Annual Report 2025)
 data/demo-docs    four illustrative internal documents (marked as such)
 docs              design spec and source material
 eval/reference    the reference Excel (never copied into an image)

@@ -2,7 +2,7 @@
  * Leak check: does anything from the reference Excel appear in what the assessment is built from?
  *
  * 1. Rationale wording. Every run of six consecutive words from the Excel's rationale column is looked for in
- *    the prompts, the mock provider, the shared schemas, the demo documents and the public snapshot.
+ *    the prompts, the mock provider, the shared schemas, the demo documents and the demo company structure.
  *    Runs that also occur in the regulation itself are ignored: that wording is the law's, not the Excel's.
  *    Any other hit fails the check.
  * 2. Function and process labels. Multi-word labels from the Excel's last two columns are looked for in the
@@ -16,7 +16,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { loadReference, REPO_ROOT } from "./reference";
 
-const SCAN = ["apps/api/src", "packages/shared/src", "data/demo-docs", "data/public", "apps/web/src"];
+const SCAN = ["apps/api/src", "packages/shared/src", "data/demo-docs", "data/demo-structure", "apps/web/src"];
 const REGULATIONS = "data/regulations";
 const strict = process.argv.includes("--strict");
 

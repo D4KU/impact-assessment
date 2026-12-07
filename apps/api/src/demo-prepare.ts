@@ -1,7 +1,8 @@
 /**
  * Brings the database into the state the demo starts from, through the same services the UI calls:
  *   company structure > demo documents > accept proposals > scope > regulation facts > article run.
- * Usage: pnpm demo:prepare [--until=org|company|run] [--regulation=eu-ai-act] [--scope=seg-dt]
+ * Usage: pnpm demo:prepare [--until=org|company|run] [--regulation=eu-ai-act] [--scope="Diagnosis & Treatment"]
+ * --scope names a segment, business or unit (or gives its id).
  */
 import { prisma } from "@hlia/db";
 import { getProvider } from "./llm";
@@ -14,7 +15,7 @@ import { regulationStatus } from "./services/tree";
 const arg = (name: string, fallback: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? fallback;
 const until = arg("until", "run");
 const regulationId = arg("regulation", "eu-ai-act");
-const scope = arg("scope", "seg-dt");
+const scope = arg("scope", "Diagnosis & Treatment");
 const by = "David";
 
 async function main() {
@@ -23,15 +24,19 @@ async function main() {
   if (!(await prisma.regulation.count())) throw new Error("No regulations in the database. Run `pnpm db:seed` first.");
 
   await org.resetAll();
-  const found = await org.searchCompany("Philips");
-  console.log(`1  Company structure loaded from the public snapshot of ${found.asOf}: ${found.units} nodes`);
+  const [structure] = org.demoStructure();
+  if (!structure) throw new Error("No company structure file in data/demo-structure.");
+  const found = await org.ingestStructure(structure.name, structure.text);
+  console.log(`1  Company structure read from ${structure.name} (${found.source}): ${found.nodes} nodes, ${found.facts} facts`);
 
   for (const doc of org.demoDocs()) {
     const r = await org.ingestDocument(doc.name, doc.text, by);
     console.log(`2  ${doc.name}: ${Object.entries(r.added).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ") || "nothing new"}`);
   }
   await org.acceptAll();
-  const n = await org.setScope(scope, true);
+  const target = await prisma.orgUnit.findFirst({ where: { OR: [{ id: scope }, { name: scope }] } });
+  if (!target) throw new Error(`No segment, business or unit called "${scope}".`);
+  const n = await org.setScope(target.id, true);
   console.log(`3  Proposals accepted, ${n} business units in scope`);
   if (until === "org") return;
 
