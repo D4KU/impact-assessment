@@ -1,5 +1,5 @@
 # API image. Build context is the repository root:  docker compose build api
-# The reference Excel (eval/) and the docs are kept out of the context by .dockerignore.
+# The docs are kept out of the context by .dockerignore.
 FROM node:22-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
@@ -14,7 +14,6 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
-COPY packages/eval/package.json packages/eval/
 # the Prisma schema is needed at install time: the db package generates its client in postinstall
 COPY packages/db/prisma packages/db/prisma
 RUN pnpm install --frozen-lockfile --filter "api..."

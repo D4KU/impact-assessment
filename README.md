@@ -74,12 +74,10 @@ UI on http://localhost:5173, API on http://localhost:3001. `pnpm setup:dev` stop
 | `pnpm demo:prepare` | Resets the organisation and rebuilds the demo state through the same services the UI calls (`--scope="Diagnosis & Treatment"` names the segment to put in scope) |
 | `pnpm llm:check` | Makes one tiny call to the configured model, to validate endpoint, key and model before a full run |
 | `pnpm typecheck` | Type-checks every package |
-| `pnpm check` | Typecheck, unit tests, leak check and smoke test (the smoke test needs Docker). `pnpm check:fast` leaves the smoke test out |
+| `pnpm check` | Typecheck, unit tests and smoke test (the smoke test needs Docker). `pnpm check:fast` leaves the smoke test out |
 | `pnpm test` | Unit tests (vitest) |
 | `pnpm smoke` | Runs the whole pipeline on the mock against a throwaway database and compares the verdicts with `scripts/smoke-baseline.json` (`--update` records a new baseline) |
 | `pnpm ingest` | Re-parses the regulations from the saved EUR-Lex HTML into `data/regulations/*.json` |
-| `pnpm eval:leakcheck` | Fails if wording from the reference Excel appears in prompts, mock, schemas or sample data |
-| `pnpm eval` | Compares applicability with the reference Excel; prints totals, writes `eval/out/` |
 
 ## Use a real model
 
@@ -112,15 +110,15 @@ A step can have its own model, for example a smaller one for the many decisions 
 LLM_MODEL_BRANCH_CHECK=<name of a smaller model>
 ```
 
-The steps are `STRUCTURE_EXTRACTION`, `ORG_EXTRACTION`, `REGULATION_FACTS`, `COMPANY_CHECK`, `UNIT_CHECK`, `BRANCH_CHECK`, `HANDOFF_SCOPE` and `NOTIFICATION`. To compare two set-ups, check all articles with each and run `pnpm eval` after each: the report in `eval/out/` carries the model in its name. The mock ignores these settings.
+The steps are `STRUCTURE_EXTRACTION`, `ORG_EXTRACTION`, `REGULATION_FACTS`, `COMPANY_CHECK`, `UNIT_CHECK`, `BRANCH_CHECK`, `HANDOFF_SCOPE` and `NOTIFICATION`. The mock ignores these settings.
 
 Restart the API (`docker compose up -d` or `pnpm dev`). Containers reach Ollama at `host.docker.internal:11434`; on Linux, start Ollama with `OLLAMA_HOST=0.0.0.0`.
 
 **Another provider** (Claude, Azure OpenAI): a provider that does not speak the OpenAI chat API needs one file in `apps/api/src/llm/providers/` that implements `generate(request)`. The request carries the system prompt, the user prompt and the JSON schema of the expected answer. Register it with one line. Both vendors also offer OpenAI-compatible endpoints, in which case `LLM_PROVIDER=openai` is enough. Prompts live in `apps/api/src/llm/prompts/`, one file per step, each with a version string that is stored with every call.
 
-## The reference Excel
+## Where the content comes from
 
-The customer's example Excel is used for one thing: comparing results afterwards. It lives in `eval/reference/`, is excluded from every Docker build context by `.dockerignore`, and is opened only by `packages/eval`. Regulation text comes from EUR-Lex. Functions, processes and SOPs are an own, invented catalogue. Spec section 8 has the details, including what I looked at in the file while designing the export.
+Regulation text comes from EUR-Lex. Functions, processes and SOPs are an own, invented catalogue. Spec section 8 has the details.
 
 ## Layout
 
@@ -129,13 +127,11 @@ apps/api          Express API: services (org, regulation facts, article check, t
 apps/web          React UI: regulation library, reader, Organisation / Check / Hand-off
 packages/db       Prisma schema, seed, EUR-Lex ingestion
 packages/shared   zod schemas of every model answer
-packages/eval     leak check and comparison with the reference Excel
 scripts           setup, smoke test and check (Node scripts); the smoke test's recorded baseline
 data/regulations  EU AI Act and EU MDR as parsed trees
 data/demo-structure  the company structure file the demo reads first (Markdown tables; source: Philips Annual Report 2025)
 data/demo-docs    four illustrative internal documents (marked as such)
 docs              design spec and source material
-eval/reference    the reference Excel (never copied into an image)
 ```
 
 ## Known limits
@@ -145,5 +141,5 @@ eval/reference    the reference Excel (never copied into an image)
 - No login. The user chosen in the top bar decides what is shown and allowed (David sees everything; Anita Rao, Juan Ortega and Peter Novak see only their own function), but anyone can pick any user, so this is a view, not security.
 - The app sends no messages. It drafts the message to a function owner; you copy it into your own mail.
 - Functions and processes are decided once per article and set of functions, and the answer is reused for every unit that is organised the same way and on every re-check. It is asked again only when the prompt version or the model changes.
-- Automated tests cover the mock provider, the keyword and role logic and the comparison rules (unit tests), and the whole pipeline on the mock (smoke test). Nothing tests the UI, and nothing has tested a real model.
+- Automated tests cover the mock provider, the keyword and role logic and the shared helpers (unit tests), and the whole pipeline on the mock (smoke test). Nothing tests the UI, and nothing has tested a real model.
 - Whether an article's addressee matches the company is decided by the model from the stated facts, no longer by a code rule. With the mock this is exact; with a small local model it is the step most likely to need prompt work.

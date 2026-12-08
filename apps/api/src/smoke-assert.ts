@@ -7,7 +7,7 @@
  *
  * Not meant to be started by hand: `pnpm smoke` sets up the throwaway database it must run against.
  * SMOKE_UPDATE=1 (`pnpm smoke --update`) records the current letters as the new baseline instead of comparing.
- * The baseline holds this app's own verdicts only, nothing from the reference Excel.
+ * The baseline holds this app's own verdicts only.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

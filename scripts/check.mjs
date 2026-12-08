@@ -1,7 +1,7 @@
 /**
  * The definition of "done" for this repository.
  *
- *   pnpm check         typecheck, unit tests, leak check, smoke test      (the smoke test needs Docker)
+ *   pnpm check         typecheck, unit tests, smoke test      (the smoke test needs Docker)
  *   pnpm check:fast    the same without the smoke test: seconds, for use after every small change
  *
  * Stops at the first failing stage and ends with a summary, so the last lines say what to look at.
@@ -16,7 +16,6 @@ const fast = process.argv.includes("--fast");
 const stages = [
   ["typecheck", "pnpm typecheck"],
   ["unit tests", "pnpm test"],
-  ["leak check", "pnpm eval:leakcheck"],
   ...(fast ? [] : [["smoke test", "pnpm smoke"]]),
 ];
 

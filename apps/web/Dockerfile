@@ -7,7 +7,6 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
-COPY packages/eval/package.json packages/eval/
 RUN pnpm install --frozen-lockfile --filter "web..."
 COPY apps/web apps/web
 RUN pnpm --filter web run build

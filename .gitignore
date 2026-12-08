@@ -4,10 +4,6 @@ dist
 .env
 *.log
 .DS_Store
-eval/report.md
 # large source material, keep out of git
 docs/source/*.mp4
 docs/source/*.zip
-
-# generated comparison reports
-eval/out/
