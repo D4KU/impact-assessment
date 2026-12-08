@@ -27,7 +27,7 @@ export function branchCheck(i: BranchCheckIn): BranchCheckResult {
     if (!responsibleIds.has(f.functionId)) {
       return { functionId: f.functionId, state: "not_responsible" as const, lead: false, processes: [],
         confidence: mine.length ? "medium" as const : "high" as const,
-        reason: "No requirement of this article falls to this function." };
+        reason: `No requirement of this article falls to ${f.name}.` };
     }
     const isLead = f.functionId === leadId;
     const words = contextOnly ? ["regulatory strategy", "new and changed regulations", "policy"] : mine.flatMap((h) => h.topic.process);
@@ -38,7 +38,7 @@ export function branchCheck(i: BranchCheckIn): BranchCheckResult {
     if (!picked.length && (isLead || forced.has(f.functionId)) && !contextOnly) {
       // a gap in the process catalogue is reported in the reason; it is not a question a company fact could answer
       return { functionId: f.functionId, state: "responsible" as const, lead: isLead, processes: [], confidence: "low" as const,
-        reason: `The article requires ${topicNames || "an activity"} from this function. No process in the catalogue covers it: a gap to raise with the function owner.` };
+        reason: `The article requires ${topicNames || "an activity"} from ${f.name}. No process in the catalogue covers it: a gap to raise with the function owner.` };
     }
     return {
       functionId: f.functionId, state: "responsible" as const, lead: isLead,
@@ -46,10 +46,10 @@ export function branchCheck(i: BranchCheckIn): BranchCheckResult {
       confidence: contextOnly ? (i.nature === "scope_or_definition" ? "high" as const : "low" as const)
         : mine.reduce((s, h) => s + h.n, 0) >= 3 ? "high" as const : "medium" as const,
       reason: contextOnly
-        ? (i.nature === "scope_or_definition" ? "Tracks the regulation and keeps its scope and terms available to the unit." : "No specific process topic was recognised; coordinates the assessment of this article.")
-        : forced.has(f.functionId) && !mine.length ? "Set as responsible by a reviewer."
-          : `The article sets requirements on ${topicNames}.`,
-      processes: picked.map((x) => ({ processId: x.p.processId, reason: contextOnly ? "Where new regulatory requirements are taken in." : `Covers ${topicNames}.` })),
+        ? (i.nature === "scope_or_definition" ? `Tracks the regulation so its scope and terms are available to ${f.name}.` : `No specific process topic was recognised; ${f.name} coordinates the assessment of this article.`)
+        : forced.has(f.functionId) && !mine.length ? `${f.name} was set as responsible by a reviewer.`
+          : `The article sets requirements on ${topicNames || "an activity"} that fall to ${f.name}${picked.length ? ` through ${picked.map((x) => x.p.name).join(" and ")}` : ""}.`,
+      processes: picked.map((x) => ({ processId: x.p.processId, reason: contextOnly ? `Where ${f.name} takes in new regulatory requirements.` : `Covers ${topicNames} for ${f.name}.` })),
     };
   });
   return { functions, openQuestions };

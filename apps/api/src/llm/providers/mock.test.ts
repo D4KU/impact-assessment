@@ -209,7 +209,7 @@ describe("branch_check", () => {
   ];
 
   const check = async (over: Partial<BranchCheckIn> = {}) => {
-    const input: BranchCheckIn = { regulation, company: COMPANY, article: RISK_ARTICLE, nature: "obligation", unitKind: "unit", functions, forcedFunctionIds: [], ...over };
+    const input: BranchCheckIn = { regulation, company: COMPANY, article: RISK_ARTICLE, nature: "obligation", unitName: "Diagnostic X-ray", unitKind: "unit", functions, forcedFunctionIds: [], ...over };
     const result = BranchCheckResult.parse(await run("branch_check", input));
     return Object.fromEntries(result.functions.map((f) => [f.functionId, f]));
   };
@@ -229,6 +229,15 @@ describe("branch_check", () => {
 
   it("answers for every function it is given", async () => {
     expect(Object.keys(await check()).sort()).toEqual(["f-people", "f-q", "f-ra", "f-rd"]);
+  });
+
+  it("explains the verdict for each function, not with one shared sentence", async () => {
+    const byId = await check();
+    expect(byId["f-q"]!.reason).toContain("Quality");
+    expect(byId["f-rd"]!.reason).toContain("R&D");
+    expect(byId["f-ra"]!.reason).toContain("Regulatory Affairs");
+    expect(byId["f-people"]!.reason).toContain("People");
+    expect(new Set(Object.values(byId).map((f) => f.reason)).size).toBe(4);
   });
 
   it("keeps a function a reviewer has decided is responsible", async () => {

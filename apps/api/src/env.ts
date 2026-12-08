@@ -19,6 +19,11 @@ export const env = {
    * decisions on functions and processes. Without it the step uses LLM_MODEL.
    */
   llmModelFor: (task: string) => process.env[`LLM_MODEL_${task.toUpperCase()}`]?.trim() || (process.env.LLM_MODEL ?? "mock-heuristics-v1"),
+  /**
+   * Set to 1 to re-enable the unit-agnostic S4 prompt. The unit is then left out, so units with the same
+   * functions share one stored answer instead of each having its own verdict explanation in the check tree.
+   */
+  branchCheckUnitAgnostic: process.env.LLM_BRANCH_CHECK_UNIT_AGNOSTIC === "1",
   mockLatencyMs: Number(process.env.MOCK_LATENCY_MS ?? 120),
   /** Articles checked in parallel. Keep at 1 for a local model on one GPU; 4 to 8 suits a hosted cheap model. */
   runConcurrency: Math.max(1, Number(process.env.RUN_CONCURRENCY ?? 2)),

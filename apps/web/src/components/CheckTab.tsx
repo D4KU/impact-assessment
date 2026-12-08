@@ -330,11 +330,6 @@ function reach(company: TreeNode) {
  * One row: dot, name, one line of reason. Everything else (cited facts, confidence, what the model said before
  * a person changed it) opens on click. Only rows a person changed carry a mark.
  */
-/** What a verdict of each layer was decided from, so that a row without cited facts does not look unfounded. */
-const BASIS: Record<string, string> = {
-  function: "Decided from the article and the processes this function owns. No company fact enters this step, so the answer is the same for every unit with these functions.",
-  process: "Chosen together with its function, from the article and the description of the process.",
-};
 
 function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: number; regNodeId: string; parent?: string }) {
   const live = node.effective === "applies" && !node.blocked;
@@ -403,11 +398,10 @@ function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: nu
                 </div>
               )}
               {node.facts.map((f) => <div key={f.id} className="flex items-start gap-1.5"><span className="mono mt-px shrink-0 rounded-[4px] border border-line px-1 text-[10.5px]">{f.id}</span><span>{f.statement}</span></div>)}
-              {node.ai && node.ai.state !== "unchecked" && node.ai.by !== "rule" && BASIS[node.layer] && <div>{BASIS[node.layer]}</div>}
               <div className="text-ink-3">
                 {node.ai && node.ai.state !== "unchecked"
-                  ? node.ai.by === "rule" ? "Follows from the company-level verdict; no model call."
-                    : `Model verdict${node.answered ? " before the answer" : ""}: ${WORD[node.ai.state]}${node.ai.confidence ? ` · confidence ${node.ai.confidence}` : ""}${node.facts.length || BASIS[node.layer] ? "" : " · no fact cited"}`
+                  ? node.ai.by === "rule" ? "Decided by a fixed rule; no model call."
+                    : `Model verdict${node.answered ? " before the answer" : ""}: ${WORD[node.ai.state]}${node.ai.confidence ? ` · confidence ${node.ai.confidence}` : ""}${node.facts.length || node.layer === "function" || node.layer === "process" ? "" : " · no fact cited"}`
                   : "Not checked by the model."}
                 {node.human && !overridden && ` Confirmed by ${node.human.by}.`}
               </div>

@@ -51,7 +51,7 @@ function treeNode(over: Partial<TreeNode>): TreeNode {
     key: "company", layer: "company", label: "Acme", sublabel: "Company",
     ai: { state: "applies", by: "model", reason: "The article concerns the company.", confidence: "high" },
     human: null, effective: "applies", blocked: false, facts: [], extra: {}, stale: false,
-    canCheckBranch: false, canEdit: true, children: [],
+    canCheckBranch: false, answered: false, canEdit: true, children: [],
     ...over,
   };
 }

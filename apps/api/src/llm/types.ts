@@ -87,12 +87,16 @@ export type UnitCheckIn = {
 };
 
 /**
- * The unit is not named, on purpose: no fact about a unit enters this step, so units with the same functions
- * and processes get the same question and, through PromptDef.reuse, one answer.
+ * S4 names the unit by default, so a function's answer explains the verdict for that unit (one stored answer
+ * per unit and article). With LLM_BRANCH_CHECK_UNIT_AGNOSTIC=1 the prompt leaves the unit out, and units with
+ * the same functions and processes share one answer through PromptDef.reuse. No fact about a unit enters
+ * either prompt.
  */
 export type BranchCheckIn = {
   regulation: RegulationIn; company: string; article: ArticleIn;
   nature: string;
+  /** The unit whose functions these are. Left out of the prompt by LLM_BRANCH_CHECK_UNIT_AGNOSTIC=1. */
+  unitName: string;
   /** "unit" or "group": what kind of unit the functions belong to */
   unitKind: string;
   functions: Array<{

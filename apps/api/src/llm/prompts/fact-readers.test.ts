@@ -24,7 +24,7 @@ const unitIn: UnitCheckIn = {
   regulationFacts: [], units: [{ unitId: "bu-dxr", name: "Diagnostic X-ray", kind: "unit", facts: [] }],
 };
 const branchIn: BranchCheckIn = {
-  regulation, company: "Royal Philips", article, nature: "obligation", unitKind: "unit",
+  regulation, company: "Royal Philips", article, nature: "obligation", unitName: "Diagnostic X-ray", unitKind: "unit",
   functions: [{ functionId: "rd", key: "rd", name: "R&D", processes: [{ processId: "P-01", name: "Design", description: "" }] }],
   forcedFunctionIds: [],
 };

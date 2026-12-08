@@ -5,8 +5,8 @@
  * what folds a re-asked question onto the one already in use (services/questions.ts).
  */
 import { describe, expect, it } from "vitest";
-import type { CompanyCheckIn, UnitCheckIn } from "../types";
-import { branchCheck, companyCheck, unitCheck } from "./index";
+import type { BranchCheckIn, CompanyCheckIn, UnitCheckIn } from "../types";
+import { branchCheck, branchCheckUnitAgnostic, companyCheck, unitCheck } from "./index";
 
 const regulation = {
   id: "eu-ai-act",
@@ -36,11 +36,38 @@ const unitIn: UnitCheckIn = {
   units: [{ unitId: "u:dxr", name: "Diagnostic X-ray", kind: "business_unit", facts: [established] }],
 };
 
+const branchIn: BranchCheckIn = {
+  regulation, company: "Royal Philips", article, nature: "obligation",
+  unitName: "Diagnostic X-ray", unitKind: "unit", forcedFunctionIds: [],
+  functions: [{ functionId: "rd", key: "rd", name: "R&D", processes: [{ processId: "P-01", name: "Design", description: "" }] }],
+};
+
 describe("the reusable steps (D55)", () => {
   it("are marked reusable, so an answer stored under an input is given again without a call", () => {
     expect(companyCheck.reuse).toBe(true);
     expect(unitCheck.reuse).toBe(true);
-    expect(branchCheck.reuse).toBe(true); // S4 has always been reusable; it must stay so
+    expect(branchCheck.reuse).toBe(true); // S4 names the unit but stays reusable per unit
+    expect(branchCheckUnitAgnostic.reuse).toBe(true); // and the old shared form must stay reusable too
+  });
+
+  it("S4 names the unit by default, so a function's explanation belongs to that unit", () => {
+    expect(branchCheck.user(branchIn)).toContain("Unit: Diagnostic X-ray");
+    expect(branchCheck.system).toContain("The unit is named");
+    expect(branchCheck.system).toContain("Do not give several functions the same sentence.");
+    expect(branchCheck.version).not.toBe(branchCheckUnitAgnostic.version);
+  });
+
+  it("the unit-agnostic flag leaves the unit out again, so units share one answer", () => {
+    expect(branchCheckUnitAgnostic.user(branchIn)).not.toContain("Diagnostic X-ray");
+    expect(branchCheckUnitAgnostic.system).toContain("The unit is not named");
+    // the old prompt version is kept: stored answers made under it remain usable when the flag is switched on
+    expect(branchCheckUnitAgnostic.version).toBe("branch-check@6");
+  });
+
+  it("asks the same question for two units only with the unit-agnostic flag on", () => {
+    const otherUnit = { ...branchIn, unitName: "Computed Tomography" };
+    expect(branchCheck.user(branchIn)).not.toBe(branchCheck.user(otherUnit));
+    expect(branchCheckUnitAgnostic.user(branchIn)).toBe(branchCheckUnitAgnostic.user(otherUnit));
   });
 
   it("never list the questions that are open, which grow with every answered question", () => {
@@ -63,10 +90,12 @@ describe("the reusable steps (D55)", () => {
   it("S4 asks no question: its input holds no fact that could answer one", () => {
     // a process-catalogue gap is stated in the reason, with low confidence (D30); a "needs_info"
     // question at this layer could never be settled by a company fact
-    expect(branchCheck.system).not.toContain('- "needs_info"');
-    expect(branchCheck.system).not.toContain("Ask at most two questions");
-    expect(branchCheck.system).toContain("no process in the catalogue covers");
-    expect(branchCheck.system).toContain('confidence "low"');
+    for (const def of [branchCheck, branchCheckUnitAgnostic]) {
+      expect(def.system).not.toContain('- "needs_info"');
+      expect(def.system).not.toContain("Ask at most two questions");
+      expect(def.system).toContain("no process in the catalogue covers");
+      expect(def.system).toContain('confidence "low"');
+    }
   });
 
   it("still carry what the answer rests on: the article, the regulation facts, each unit's facts", () => {

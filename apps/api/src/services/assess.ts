@@ -4,8 +4,10 @@
  *   layer 1  business unit  S3  model
  *   layer 2  function       S4  model
  *   layer 3  process        S4  model
- * A layer is only checked where the layer above it applies. S4 is asked once per set of functions, not once
- * per unit: units that are organised the same way share the answer (see llm/prompts/branch-check.ts).
+ * A layer is only checked where the layer above it applies. S4 names the unit by default, so every unit gets
+ * its own answer and each function's check-tree row explains the verdict for that unit. With
+ * LLM_BRANCH_CHECK_UNIT_AGNOSTIC=1 it is asked once per set of functions: units organised the same way share
+ * the answer (see llm/prompts/branch-check.ts).
  * Human decisions on a node are never overwritten;
  * the model's verdict is stored beside them.
  *
@@ -15,10 +17,12 @@
 import { prisma } from "@hlia/db";
 import type { OrgUnit, RegNode } from "@hlia/db";
 import { slug, type NodeState } from "@hlia/shared";
+import { env } from "../env";
 import { runTask } from "../llm";
-import { branchCheck, companyCheck, unitCheck } from "../llm/prompts";
+import { branchCheck, branchCheckUnitAgnostic, companyCheck, unitCheck } from "../llm/prompts";
 import { currentFactsSignature, factsSignature, type Ctx } from "./context";
 import { answeredTopics, cleanQuestions, MAX_QUESTIONS, questionsForFunction } from "./questions";
+import { SCOPE_NON_RESPONSIBLE_REASON, splitScopeBranch } from "./scope-branch";
 
 const toState = (s: string): NodeState => (s === "applies" || s === "responsible" ? "applies" : s === "needs_info" ? "needs_info" : "not");
 
@@ -135,7 +139,8 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
     const fns = ctx.functionsOf(unit.id);
     if (!fns.length) continue;
     // The model sees a function under an id that is the same in every unit: its kind ("rd"), numbered when a unit
-    // has two of a kind. Two units with the same functions then send the same input and share one stored answer.
+    // has two of a kind. With the unit named those ids need not be unit-specific; with the unit-agnostic flag on,
+    // two units with the same functions send the same input and share one stored answer.
     const seen = new Map<string, number>();
     const ref = new Map(fns.map((f) => {
       const n = (seen.get(f.key) ?? 0) + 1;
@@ -143,20 +148,31 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
       return [f.id, n === 1 ? f.key : `${f.key}-${n}`];
     }));
     // S4 is given no facts, so no fact marks a function or process row stale (services/stale-scope.ts). Giving it any changes that.
-    const bc = await runTask(branchCheck, {
-      regulation: ctx.regulationIn, company: ctx.companyName, article, nature, unitKind: unit.kind,
-      functions: fns.map((f) => ({
+    // The unit is named by default, so each unit gets its own explanation; the flag restores the shared, unit-agnostic prompt.
+    const forced = new Set(fns.filter((f) => human.get(`f:${f.id}`) === "applies").map((f) => f.id));
+    // A scope or definition article has one answer for every function except the one that tracks the regulation:
+    // only that function (and any a reviewer forced) goes to the model. Every other function gets one stored
+    // sentence as a rule, so those rows cost nothing and read the same in every unit (services/scope-branch.ts).
+    const scope = nature === "scope_or_definition" ? splitScopeBranch(fns, forced) : null;
+    const asked = scope ? scope.model : fns;
+    for (const f of scope?.notResponsible ?? []) {
+      await write(`f:${f.id}`, "function", { aiState: "not", aiBy: "rule", aiReason: SCOPE_NON_RESPONSIBLE_REASON });
+    }
+    const bc = asked.length ? await runTask(env.branchCheckUnitAgnostic ? branchCheckUnitAgnostic : branchCheck, {
+      regulation: ctx.regulationIn, company: ctx.companyName, article, nature,
+      unitName: unit.name, unitKind: unit.kind,
+      functions: asked.map((f) => ({
         functionId: ref.get(f.id)!, key: f.key, name: f.name,
         processes: ctx.processesOf(f.key).map((p) => ({ processId: p.id, name: p.name, description: p.description })),
       })),
       // a reviewer's decision is part of the input: a unit with an override asks its own question
-      forcedFunctionIds: fns.filter((f) => human.get(`f:${f.id}`) === "applies").map((f) => ref.get(f.id)!),
-    }, { regNodeId: node.id }, onReuse);
+      forcedFunctionIds: [...forced].map((id) => ref.get(id)!),
+    }, { regNodeId: node.id }, onReuse) : null;
     // a question belongs to the function it names; the limit and the topics are the code's, not the model's
-    const branchQuestions = cleanQuestions(bc.openQuestions, { max: MAX_QUESTIONS.branch, vocabulary });
+    const branchQuestions = cleanQuestions(bc?.openQuestions ?? [], { max: MAX_QUESTIONS.branch, vocabulary });
 
-    for (const f of fns) {
-      const r = bc.functions.find((x) => x.functionId === ref.get(f.id));
+    for (const f of asked) {
+      const r = bc?.functions.find((x) => x.functionId === ref.get(f.id));
       const fKey = `f:${f.id}`;
       const state = r ? toState(r.state) : "unchecked";
       await write(fKey, "function", r

@@ -56,7 +56,7 @@ describe("prompt order for provider prefix caching", () => {
 
   it("S4 puts the functions before the article", () => {
     const base = {
-      regulation, company: "Royal Philips", nature: "obligation", unitKind: "unit", forcedFunctionIds: [],
+      regulation, company: "Royal Philips", nature: "obligation", unitName: "Diagnostic X-ray", unitKind: "unit", forcedFunctionIds: [],
       functions: [
         { functionId: "rd", key: "rd", name: "R&D", processes: [{ processId: "PD-04", name: "Manage AI models", description: "Training data." }] },
         { functionId: "quality", key: "quality", name: "Quality", processes: [{ processId: "QM-02", name: "Risk management", description: "Risk system." }] },
