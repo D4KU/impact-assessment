@@ -49,7 +49,9 @@ async function main() {
   const run = await runToCompletion(regulationId, by);
   const status = await regulationStatus(await loadContext(regulationId));
   console.log(`5  Article run ${run?.status} in ${Math.round((Date.now() - started) / 1000)} s: ${JSON.stringify(status.counts)}`);
-  console.log(`   Model calls: ${await prisma.llmCall.count()}`);
+  // a re-run asks only for what it has no stored answer for (D55 reuse), so count this run's calls
+  const calls = await prisma.llmCall.count({ where: { createdAt: { gte: new Date(started) } } });
+  console.log(`   Model calls: ${calls} this run (${await prisma.llmCall.count()} all time)`);
 }
 
 main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => prisma.$disconnect());

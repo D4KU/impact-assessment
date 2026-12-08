@@ -36,7 +36,7 @@ Scope and definition articles carry no process duty of their own: the function t
 
 If <decided_by_reviewer> names functions, a person has already decided they are responsible. Keep them responsible and choose their processes.
 
-${questionRules({ known: false, step: "branch" })}
+${questionRules("branch")}
 
 ${GROUND_RULES}`,
   user: (i) => `Regulation: ${i.regulation.title}

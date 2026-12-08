@@ -14,48 +14,34 @@
  */
 import { prisma } from "@hlia/db";
 import type { OrgUnit, RegNode } from "@hlia/db";
-import { questionKey, slug, type NodeState } from "@hlia/shared";
+import { slug, type NodeState } from "@hlia/shared";
 import { runTask } from "../llm";
-import type { KnownQuestion } from "../llm/types";
 import { branchCheck, companyCheck, unitCheck } from "../llm/prompts";
 import { currentFactsSignature, factsSignature, type Ctx } from "./context";
 import { answeredTopics, cleanQuestions, MAX_QUESTIONS } from "./questions";
 
 const toState = (s: string): NodeState => (s === "applies" || s === "responsible" ? "applies" : s === "needs_info" ? "needs_info" : "not");
 
-/** At most this many known questions go into one prompt; one topic is listed once. */
-const MAX_KNOWN = 20;
-
 /**
- * What the model is told about questions, and what the code folds new questions into, as one lookup per article:
- *  - known: the questions that are open now, per unit ("" for the company level). A model told which questions
- *    already exist words a gap the same way instead of in its own words every time. The answered ones need no
- *    listing: they are facts, and the model reads them there.
- *  - vocabulary: every topic in use in this regulation, answered or open, sorted. A new question whose topic names
- *    the same fact as one of these is stored under that topic (services/questions.ts).
+ * Every topic in use in this regulation, answered or open: what the topic of a new question is folded into
+ * (services/questions.ts). The list is what keeps a question's wording stable across articles and runs
+ * without showing the model the questions that are open — a model that words the same fact's question
+ * differently still gives a topic, and the two land on one question. Open questions grow with every answer,
+ * so a step shown them could never be given a stored answer instead of a model call (D55 reuse).
  */
-async function questionContext(ctx: Ctx): Promise<{ known: Map<string, KnownQuestion[]>; vocabulary: string[] }> {
+async function topicVocabulary(ctx: Ctx): Promise<string[]> {
   const rows = await prisma.nodeVerdict.findMany({
     where: { regulationId: ctx.regulation.id, layer: { in: ["company", "unit"] }, aiState: "needs_info" },
-    select: { key: true, extra: true },
+    select: { extra: true },
   });
-  const known = new Map<string, KnownQuestion[]>();
-  const vocabulary = new Set<string>(answeredTopics(ctx.facts));
-  const add = (unitId: string, q: any) => {
+  const topics = new Set<string>(answeredTopics(ctx.facts));
+  const add = (q: any) => {
     if (!q?.topic || !q?.question) return;
-    vocabulary.add(slug(q.topic));
-    if (ctx.answeredQuestions.has(questionKey(q, unitId || null)) || ctx.answeredQuestions.has(questionKey({ question: q.question }, unitId || null))) return;
-    const list = known.get(unitId) ?? [];
-    if (list.length < MAX_KNOWN && !list.some((x) => x.topic === q.topic)) list.push({ topic: q.topic, question: q.question });
-    known.set(unitId, list);
+    topics.add(slug(q.topic));
   };
-  for (const q of ((ctx.scopeCheck?.openQuestions as any[]) ?? [])) add("", q);
-  for (const r of rows) {
-    const unitId = r.key === "company" ? "" : r.key.startsWith("u:") ? r.key.slice(2) : null;
-    if (unitId === null) continue;
-    for (const q of ((r.extra as any)?.openQuestions ?? []) as any[]) add(unitId, q);
-  }
-  return { known, vocabulary: [...vocabulary].sort() };
+  for (const q of ((ctx.scopeCheck?.openQuestions as any[]) ?? [])) add(q);
+  for (const r of rows) for (const q of ((r.extra as any)?.openQuestions ?? []) as any[]) add(q);
+  return [...topics].sort();
 }
 
 type AiData = { aiState: NodeState; aiBy?: "model" | "rule"; aiReason?: string; citedFactIds?: string[]; confidence?: string | null; extra?: any };
@@ -75,6 +61,10 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
   const article = ctx.toArticleIn(node);
   const factIds = new Set(ctx.facts.map((f) => f.id));
   const signatureAtStart = factsSignature(ctx.facts);
+  // answers stored under an input this article asks again are returned from the database, not the
+  // model (D55); counted so the article can report the calls it reused instead of making them
+  let reused = 0;
+  const onReuse = () => { reused += 1; };
 
   const write = async (key: string, layer: string, d: AiData) => {
     const data = {
@@ -92,7 +82,7 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
   };
 
   let nature = (existing.find((r) => r.key === "company")?.extra as any)?.nature ?? "obligation";
-  const { known, vocabulary } = await questionContext(ctx);
+  const vocabulary = await topicVocabulary(ctx);
 
   // ------------------------------------------------------------ layers 0 and 1
   if (!opts.unitIds) {
@@ -100,8 +90,7 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
     const cc = await runTask(companyCheck, {
       regulation: ctx.regulationIn, company: ctx.companyName, article, regulationFacts,
       facts: ctx.generalFacts.filter((f) => f.unitId === null).map(ctx.toFactIn),
-      knownQuestions: known.get("") ?? [],
-    }, { regNodeId: node.id });
+    }, { regNodeId: node.id }, onReuse);
     nature = cc.nature;
     await write("company", "company", {
       aiState: toState(cc.state), aiReason: cc.reason, citedFactIds: cc.citedFactIds, confidence: cc.confidence,
@@ -125,8 +114,8 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
       if (candidates.length) {
         const uc = await runTask(unitCheck, {
           regulation: ctx.regulationIn, company: ctx.companyName, article, nature: cc.nature, companyReason: cc.reason, regulationFacts,
-          units: candidates.map((u) => ({ unitId: u.id, name: u.name, kind: u.kind, facts: ctx.factsOf(u.id), knownQuestions: known.get(u.id) ?? [] })),
-        }, { regNodeId: node.id });
+          units: candidates.map((u) => ({ unitId: u.id, name: u.name, kind: u.kind, facts: ctx.factsOf(u.id) })),
+        }, { regNodeId: node.id }, onReuse);
         for (const c of candidates) {
           const r = uc.units.find((u) => u.unitId === c.id);
           await write(`u:${c.id}`, "unit", r
@@ -159,7 +148,7 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
       })),
       // a reviewer's decision is part of the input: a unit with an override asks its own question
       forcedFunctionIds: fns.filter((f) => human.get(`f:${f.id}`) === "applies").map((f) => ref.get(f.id)!),
-    }, { regNodeId: node.id });
+    }, { regNodeId: node.id }, onReuse);
     // a question belongs to the function it names; the limit and the topics are the code's, not the model's
     const branchQuestions = cleanQuestions(bc.openQuestions, { max: MAX_QUESTIONS.branch, vocabulary });
 
@@ -210,4 +199,7 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
   const after = await prisma.nodeVerdict.findMany({ where: { regNodeId: node.id }, select: { key: true, aiState: true, humanState: true } });
   const changed = after.length !== before.size || after.some((r) => before.get(r.key) !== (r.humanState ?? r.aiState));
   if (changed) await prisma.articleReview.deleteMany({ where: { regNodeId: node.id } });
+
+  // the run's log shows what a re-check asked again and what it found stored (D55 reuse)
+  if (reused) console.log(`[${regulationId}] ${node.label} — reused ${reused} stored answer(s), no model call`);
 }

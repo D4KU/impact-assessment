@@ -1,13 +1,18 @@
 import { UnitCheckResult } from "@hlia/shared";
 import type { PromptDef, UnitCheckIn } from "../types";
-import { GROUND_RULES, articleBlock, factsBlock, knownQuestionsBlock, questionRules, regulationFactsBlock } from "./shared";
+import { GROUND_RULES, articleBlock, factsBlock, questionRules, regulationFactsBlock } from "./shared";
 
 /**
  * S3: layer 1 of the tree. The article concerns the company; which of its units does it concern?
+ *
+ * Reusable (D55) for the same reason as the company check: the prompt must not change between otherwise
+ * identical asks, so it carries no <known_questions> — they grow with every answered question (as S4
+ * never has carried them). The topic of a question keeps its wording stable instead (services/questions.ts).
  */
 export const unitCheck: PromptDef<UnitCheckIn, UnitCheckResult> = {
   task: "unit_check",
-  version: "unit-check@4",
+  version: "unit-check@6",
+  reuse: true,
   schema: UnitCheckResult,
   system: `You decide which units of a company one article of a regulation concerns. An earlier step has already established that the article concerns the company, and why.
 
@@ -30,24 +35,23 @@ A unit described as "group" stands for the company-level functions. It applies w
 
 Reasons are one or two sentences and name the deciding condition. Confidence is "high" only when a fact answers the condition directly.
 
-${questionRules({ known: true, step: "unit" })}
-The <known_questions> of a unit are listed inside that unit.
+${questionRules("unit")}
 
 ${GROUND_RULES}`,
   user: (i) => `Regulation: ${i.regulation.title}
 Company: ${i.company}
 
+${regulationFactsBlock(i.regulationFacts)}
+
 Result of the company-level check for this article: ${i.companyReason}
 Nature of the article: ${i.nature}
-
-${regulationFactsBlock(i.regulationFacts)}
 
 ${articleBlock(i.article)}
 
 Units to decide:
 
 ${i.units.map((u) => `<unit id="${u.unitId}" name="${u.name}" kind="${u.kind}">
-${knownQuestionsBlock(u.knownQuestions)}${factsBlock(u.facts)}
+${factsBlock(u.facts)}
 </unit>`).join("\n\n")}
 
 Decide for every unit.`,

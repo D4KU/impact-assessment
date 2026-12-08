@@ -1,14 +1,23 @@
 import { CompanyCheckResult } from "@hlia/shared";
 import type { CompanyCheckIn, PromptDef } from "../types";
-import { GROUND_RULES, articleBlock, factsBlock, knownQuestionsBlock, questionRules, regulationFactsBlock } from "./shared";
+import { GROUND_RULES, articleBlock, factsBlock, questionRules, regulationFactsBlock } from "./shared";
 
 /**
  * S2: layer 0 of the tree, once per article.
  * Does this article concern the company at all?
+ *
+ * Reusable (D55): the answer to one input is stored and given again instead of asking the model, so the
+ * prompt has to be the same for the same input every time. Nothing that changes on its own may be in it —
+ * least of all <known_questions>, which grows with every answered question, so this step is not shown the
+ * open questions (as S4 never has been). A question a model words differently from one already open is
+ * folded onto its topic by services/questions.ts instead. What the mock reads beyond the rendered text is
+ * the facts' tags, and those are computed from the statement rendered here (services/org.ts), so a changed
+ * answer always changes this prompt too.
  */
 export const companyCheck: PromptDef<CompanyCheckIn, CompanyCheckResult> = {
   task: "company_check",
-  version: "company-check@4",
+  version: "company-check@5",
+  reuse: true,
   schema: CompanyCheckResult,
   system: `You decide whether one article of a regulation concerns one company at all. This is the outermost layer of a layered assessment; business units, functions and processes are decided later by other steps.
 
@@ -41,7 +50,7 @@ Work in this order.
 
 7. confidence: "high" when the addressee is explicit; "medium" when inferred; "low" when the article mixes addressees and the duty for the company is unclear.
 
-${questionRules({ known: true, step: "company" })}
+${questionRules("company")}
 
 ${GROUND_RULES}`,
   user: (i) => `Regulation: ${i.regulation.title}
@@ -51,7 +60,7 @@ ${regulationFactsBlock(i.regulationFacts)}
 
 ${factsBlock(i.facts)}
 
-${knownQuestionsBlock(i.knownQuestions)}${articleBlock(i.article)}
+${articleBlock(i.article)}
 
 Does this article concern ${i.company}?`,
 };

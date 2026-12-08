@@ -51,7 +51,7 @@ const asking = new Map<string, Promise<unknown>>();
  * prompt version and the full prompt. A new prompt version or another model therefore asks again; an unchanged
  * question never does. The stored answer still has to pass today's schema.
  */
-export async function runTask<I, O>(def: PromptDef<I, O>, input: I, meta: { regNodeId?: string } = {}): Promise<O> {
+export async function runTask<I, O>(def: PromptDef<I, O>, input: I, meta: { regNodeId?: string } = {}, onReuse?: () => void): Promise<O> {
   if (!def.reuse) return ask(def, input, meta, null);
   const p = getProvider();
   const hash = createHash("sha256").update([p.name, p.modelFor(def.task), def.version, def.system, def.user(input)].join("\u0000")).digest("hex");
@@ -60,7 +60,10 @@ export async function runTask<I, O>(def: PromptDef<I, O>, input: I, meta: { regN
   const answer = (async () => {
     const stored = await prisma.llmCall.findFirst({ where: { inputHash: hash, ok: true }, orderBy: { createdAt: "desc" }, select: { output: true } });
     const parsed = stored ? def.schema.safeParse(stored.output) : null;
-    return parsed?.success ? parsed.data : ask(def, input, meta, hash);
+    // the stored answer was given for this very input, so no model call is made (D55); the caller
+    // is told, so a run can report the calls it reused rather than hiding them
+    if (parsed?.success) { onReuse?.(); return parsed.data; }
+    return ask(def, input, meta, hash);
   })();
   asking.set(hash, answer);
   try { return await answer; } finally { asking.delete(hash); }
