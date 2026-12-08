@@ -275,11 +275,13 @@ function ArticleView() {
       : `Checked again at ${time}: the model gave the same verdict and reasons. Nothing it rests on has changed since the last check.` });
   });
   const verify = useAct((verified: boolean) => post(`${nodePath(app.nodeId!)}/verify`, { verified }));
-  const lead = !!useMe().data?.lead;
+  const me = useMe().data;
+  const lead = !!me?.lead;
 
   if (!app.nodeId) return <Empty title="Select an article">Pick an article or annex in the table of contents to see its check.</Empty>;
   if (!q.data) return <Spinner />;
   const a = q.data;
+  const myVerification = a.verified?.by === me?.name;
   return (
     <div>
       <div className="flex items-start gap-1.5 pb-2">
@@ -293,10 +295,11 @@ function ArticleView() {
             <RefreshCw size={12} /> {a.stale ? "Re-check · facts changed" : "Re-check"}
           </Button>
         )}
-        {a.checked && lead && (a.verified
-          ? <Button size="sm" onClick={() => verify.mutate(false)} title="Click to withdraw the verification"><ShieldCheck size={13} /> Verified by {a.verified.by}</Button>
-          : <Button size="sm" variant="primary" busy={verify.isPending} onClick={() => verify.mutate(true)}><Check size={13} /> Verify</Button>)}
-        {a.checked && !lead && a.verified && <span className="flex h-7 items-center gap-1 text-[12px] text-ink-2"><ShieldCheck size={13} /> Verified by {a.verified.by}</span>}
+        {a.checked && (a.canVerify || a.verified) && (a.verified
+          ? (lead || myVerification
+            ? <Button size="sm" onClick={() => verify.mutate(false)} title="Click to withdraw the verification"><ShieldCheck size={13} /> Verified by {a.verified.by}</Button>
+            : <span className="flex h-7 items-center gap-1 text-[12px] text-ink-2"><ShieldCheck size={13} /> Verified by {a.verified.by}</span>)
+          : <Button size="sm" variant="primary" busy={verify.isPending} onClick={() => verify.mutate(true)} title="Verify this article"><Check size={13} /> Verify</Button>)}
       </div>
       <ErrorNote error={recheck.error ?? verify.error} />
       {note?.id === a.regNodeId && <div className="mb-2 rounded-[6px] bg-panel px-2.5 py-1.5 text-[12px] text-ink-2">{note.text}</div>}

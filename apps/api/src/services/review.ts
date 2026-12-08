@@ -5,7 +5,7 @@ import { assessArticle } from "./assess";
 import { loadContext } from "./context";
 import { createFact, HttpError } from "./org";
 import { buildTree } from "./tree";
-import { addressedTo, viewOf, type Actor } from "./access";
+import { addressedTo, mayVerify, viewOf, type Actor } from "./access";
 import { staleWhere } from "./stale-scope";
 
 const layerOf = (key: string) => (key === "company" ? "company" : key.startsWith("u:") ? "unit" : key.startsWith("f:") ? "function" : "process");
@@ -24,11 +24,13 @@ export async function getArticleTree(regNodeId: string, actor: Actor = LEAD) {
   const ctx = await loadContext(node.regulationId);
   const rows = await prisma.nodeVerdict.findMany({ where: { regNodeId } });
   const review = await prisma.articleReview.findUnique({ where: { regNodeId } });
+  const tree = buildTree(ctx, rows);
   return {
     regNodeId, label: node.label, title: node.title,
     checked: rows.length > 0, stale: rows.some((r) => r.stale),
     verified: review ? { by: review.verifiedBy, at: review.verifiedAt } : null,
-    tree: viewOf(actor, buildTree(ctx, rows)),
+    canVerify: mayVerify(actor, tree),
+    tree: viewOf(actor, tree),
   };
 }
 
@@ -80,9 +82,18 @@ export async function checkArticle(regNodeId: string, key?: string, actor: Actor
 
 export async function verifyArticle(regNodeId: string, by: string, verified: boolean, actor: Actor = LEAD) {
   const node = await nodeOr404(regNodeId);
-  if (!verified) await prisma.articleReview.deleteMany({ where: { regNodeId } });
-  else {
-    if (!(await prisma.nodeVerdict.count({ where: { regNodeId } }))) throw new HttpError(409, "This article has not been checked yet.");
+  const ctx = await loadContext(node.regulationId);
+  const rows = await prisma.nodeVerdict.findMany({ where: { regNodeId } });
+  if (!mayVerify(actor, buildTree(ctx, rows)))
+    throw new HttpError(403, `${actor.name} can only verify an article that applies to their function.`);
+  if (!verified) {
+    // an owner may take back their own sign-off, not someone else's
+    const review = await prisma.articleReview.findUnique({ where: { regNodeId } });
+    if (!actor.lead && review && review.verifiedBy !== by)
+      throw new HttpError(403, `${actor.name} can only withdraw their own verification.`);
+    await prisma.articleReview.deleteMany({ where: { regNodeId } });
+  } else {
+    if (!rows.length) throw new HttpError(409, "This article has not been checked yet.");
     await prisma.articleReview.upsert({
       where: { regNodeId },
       create: { regNodeId, regulationId: node.regulationId, verifiedBy: by },

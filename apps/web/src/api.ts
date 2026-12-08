@@ -48,7 +48,7 @@ export type TreeNode = {
   canEdit: boolean;
   children: TreeNode[];
 };
-export type ArticleTree = { regNodeId: string; label: string; title: string; checked: boolean; stale: boolean; verified: { by: string; at: string } | null; tree: TreeNode };
+export type ArticleTree = { regNodeId: string; label: string; title: string; checked: boolean; stale: boolean; verified: { by: string; at: string } | null; canVerify: boolean; tree: TreeNode };
 
 export type Question = { id: string; question: string; topic: string | null; askFunction: string | null; unitId: string | null; unitName: string; articles: Array<{ id: string; label: string }>; answer: { factId: string; statement: string } | null };
 

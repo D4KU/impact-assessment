@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressedTo, mayDecide, viewOf, type Actor } from "./access";
+import { addressedTo, mayDecide, mayVerify, viewOf, type Actor } from "./access";
 import type { TreeNode } from "./tree";
 
 const unitOwner: Actor = {
@@ -55,6 +55,32 @@ function treeNode(over: Partial<TreeNode>): TreeNode {
     ...over,
   };
 }
+
+describe("article verification", () => {
+  const article = (lead: boolean, effective: TreeNode["effective"] = "applies", blocked = false) => {
+    const fn = treeNode({ key: "f:ra", layer: "function", label: "Regulatory Affairs", effective, blocked, extra: { lead } });
+    const unit = treeNode({ key: "u:bu-igt-systems", layer: "unit", label: "Image Guided Therapy Systems", children: [fn] });
+    return treeNode({ children: [unit] });
+  };
+
+  it("lets the lead sign off any article", () => {
+    expect(mayVerify(lead, article(false))).toBe(true);
+  });
+
+  it("lets an owner sign off an article their function leads on or contributes to", () => {
+    expect(mayVerify(functionOwner, article(true))).toBe(true);
+    expect(mayVerify(unitOwner, article(true))).toBe(true);
+    expect(mayVerify(functionOwner, article(false))).toBe(true);
+    expect(mayVerify(unitOwner, article(false))).toBe(true);
+  });
+
+  it("does not let an owner sign off an article their function does not apply to", () => {
+    expect(mayVerify(functionOwner, article(true, "not"))).toBe(false);
+    expect(mayVerify(functionOwner, article(false, "not"))).toBe(false);
+    expect(mayVerify(functionOwner, article(true, "applies", true))).toBe(false);
+    expect(mayVerify(functionOwner, article(false, "applies", true))).toBe(false);
+  });
+});
 
 describe("branch check affordance", () => {
   // a checked unit: every function has a verdict, nothing below it is left to fill in

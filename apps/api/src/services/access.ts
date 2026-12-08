@@ -94,6 +94,16 @@ export function ownRows(a: Actor, tree: TreeNode): TreeNode[] {
 }
 
 /**
+ * Signing off an article: the lead always may, and so may the owner of a function that applies to this
+ * article (whether leading or contributing). A function that does not apply (blocked or excluded) does not
+ * count: an owner who decided their function out of the article cannot sign it off.
+ */
+export function mayVerify(a: Actor, tree: TreeNode): boolean {
+  if (a.lead) return true;
+  return ownRows(a, tree).some((f) => !f.blocked && f.effective === "applies");
+}
+
+/**
  * A question is addressed to an owner when it names their kind of function ("Legal Department" = "Legal") and concerns
  * their unit or the whole company. A group function (Legal, Privacy, ...) serves every unit, so its owner also gets
  * the questions about any unit that name that kind of function.

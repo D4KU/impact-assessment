@@ -149,7 +149,10 @@ api.post("/nodes/:id/check", h(async (req) => {
   if (req.body.key) requireRow(a, String(req.body.key)); else requireLead(a, "re-check an article");
   return review.checkArticle(req.params.id, req.body.key, a);
 }));
-api.post("/nodes/:id/verify", leadOnly("verify an article"), h(async (req) => review.verifyArticle(req.params.id, who(req), req.body.verified !== false, await actorOf(req))));
+api.post("/nodes/:id/verify", h(async (req) => {
+  const a = await actorOf(req);
+  return review.verifyArticle(req.params.id, a.name, req.body.verified !== false, a);
+}));
 api.get("/nodes/:id/trace", h(async (req) => prisma.llmCall.findMany({ where: { regNodeId: req.params.id }, orderBy: { createdAt: "desc" }, take: 12 })));
 api.post("/regulations/:id/verify-clear", leadOnly("verify articles"), h(async (req) => review.verifyAllClear(req.params.id, who(req))));
 
