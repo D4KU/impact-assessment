@@ -81,6 +81,16 @@ describe("branch check affordance", () => {
     expect(viewOf(lead, treeNode({ children: [staleUnit] })).children[0]!.canCheckBranch).toBe(true);
   });
 
+  it("offers the button when the unit row itself is stale", () => {
+    const staleUnit = treeNode({ ...unit, stale: true });
+    expect(viewOf(lead, treeNode({ children: [staleUnit] })).children[0]!.canCheckBranch).toBe(true);
+  });
+
+  it("leaves the stale company row to the article-level re-check", () => {
+    const staleUnit = treeNode({ ...unit, stale: true });
+    expect(viewOf(lead, treeNode({ stale: true, children: [staleUnit] })).children[0]!.canCheckBranch).toBe(false);
+  });
+
   it("does not offer the button on a unit that does not apply", () => {
     const notApplying = treeNode({ ...unit, effective: "not", ai: { state: "not", by: "model", reason: "", confidence: null } });
     expect(viewOf(lead, treeNode({ children: [notApplying] })).children[0]!.canCheckBranch).toBe(false);

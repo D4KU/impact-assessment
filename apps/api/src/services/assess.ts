@@ -16,7 +16,7 @@
  */
 import { prisma } from "@hlia/db";
 import type { OrgUnit, RegNode } from "@hlia/db";
-import { slug, type NodeState } from "@hlia/shared";
+import { slug, type NodeState, type UnitCheckResult } from "@hlia/shared";
 import { env } from "../env";
 import { runTask } from "../llm";
 import { branchCheck, branchCheckUnitAgnostic, companyCheck, unitCheck } from "../llm/prompts";
@@ -88,6 +88,16 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
   let nature = (existing.find((r) => r.key === "company")?.extra as any)?.nature ?? "obligation";
   const vocabulary = await topicVocabulary(ctx);
 
+  /** Stores what S3 said about these units: the row a branch check may need to settle before it runs. */
+  const writeUnitRows = async (units: OrgUnit[], uc: UnitCheckResult) => {
+    for (const c of units) {
+      const r = uc.units.find((u) => u.unitId === c.id);
+      await write(`u:${c.id}`, "unit", r
+        ? { aiState: toState(r.state), aiReason: r.reason, citedFactIds: r.citedFactIds, confidence: r.confidence, extra: { openQuestions: cleanQuestions(r.openQuestions, { state: r.state, max: MAX_QUESTIONS.unit, vocabulary }) } }
+        : { aiState: "unchecked", aiReason: "The model returned no verdict for this unit." });
+    }
+  };
+
   // ------------------------------------------------------------ layers 0 and 1
   if (!opts.unitIds) {
     const regulationFacts = ctx.regulationFacts.map(ctx.toFactIn);
@@ -122,18 +132,36 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
           regulation: ctx.regulationIn, company: ctx.companyName, article, nature: cc.nature, companyReason: cc.reason, regulationFacts,
           units: candidates.map((u) => ({ unitId: u.id, name: u.name, kind: u.kind, facts: ctx.factsOf(u.id) })),
         }, { regNodeId: node.id }, onReuse);
-        for (const c of candidates) {
-          const r = uc.units.find((u) => u.unitId === c.id);
-          await write(`u:${c.id}`, "unit", r
-            ? { aiState: toState(r.state), aiReason: r.reason, citedFactIds: r.citedFactIds, confidence: r.confidence, extra: { openQuestions: cleanQuestions(r.openQuestions, { state: r.state, max: MAX_QUESTIONS.unit, vocabulary }) } }
-            : { aiState: "unchecked", aiReason: "The model returned no verdict for this unit." });
-        }
+        await writeUnitRows(candidates, uc);
       }
     }
   }
 
   // ------------------------------------------------------------ layers 2 and 3
   const companyOk = eff("company") === "applies";
+  // A branch re-check also settles the unit rows the facts made stale, so the article is not left marked
+  // after the branch it offered has run. S3 is one call for all stale branch units. A unit row the company
+  // check placed by rule rests on the company row, not on the unit's facts, so it is made fresh with it.
+  if (opts.unitIds && companyOk && !existing.find((r) => r.key === "company")?.stale) {
+    const staleUnits = existing.filter((r) => r.layer === "unit" && r.stale);
+    const modelUnits = staleUnits.filter((r) => r.aiBy !== "rule")
+      .map((r) => ctx.units.find((u) => `u:${u.id}` === r.key))
+      .filter((u): u is OrgUnit => !!u);
+    if (modelUnits.length) {
+      const companyRow = existing.find((r) => r.key === "company");
+      const uc = await runTask(unitCheck, {
+        regulation: ctx.regulationIn, company: ctx.companyName, article, nature,
+        companyReason: companyRow?.aiReason ?? "",
+        regulationFacts: ctx.regulationFacts.map(ctx.toFactIn),
+        units: modelUnits.map((u) => ({ unitId: u.id, name: u.name, kind: u.kind, facts: ctx.factsOf(u.id) })),
+      }, { regNodeId: node.id }, onReuse);
+      await writeUnitRows(modelUnits, uc);
+    }
+    const ruleKeys = staleUnits.filter((r) => r.aiBy === "rule").map((r) => r.key);
+    if (ruleKeys.length) {
+      await prisma.nodeVerdict.updateMany({ where: { regNodeId: node.id, key: { in: ruleKeys } }, data: { stale: false } });
+    }
+  }
   const branchUnits = ctx.units.filter((u) => (opts.unitIds ? opts.unitIds.includes(u.id) : true) && companyOk && eff(`u:${u.id}`) === "applies");
   for (const unit of branchUnits) {
     const fns = ctx.functionsOf(unit.id);
