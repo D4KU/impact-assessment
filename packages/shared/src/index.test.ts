@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { functionKey, PERSONAS, slug } from "./index";
+import { functionKey, PERSONAS, questionKey, slug } from "./index";
+
+describe("questionKey", () => {
+  it("gives two wordings of one topic the same key for the same unit", () => {
+    const a = questionKey({ question: "Which MDR class does the software have?", topic: "device-class" }, "u1");
+    const b = questionKey({ question: "What is the classification of the unit's software?", topic: "Device Class" }, "u1");
+    expect(a).toBe(b);
+  });
+
+  it("keeps the same topic apart for different units, and the company level apart from a unit", () => {
+    const q = { question: "Is it?", topic: "device-class" };
+    expect(questionKey(q, "u1")).not.toBe(questionKey(q, "u2"));
+    expect(questionKey(q, null)).not.toBe(questionKey(q, "u1"));
+  });
+
+  it("falls back to the exact wording for a question without a topic", () => {
+    expect(questionKey({ question: "Which MDR class?" }, "u1")).toBe("Which MDR class?|u1");
+    expect(questionKey({ question: "Which MDR class?", topic: "" }, null)).toBe("Which MDR class?|");
+  });
+});
 
 describe("slug", () => {
   it("makes lower-case ids", () => {

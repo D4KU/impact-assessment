@@ -1,5 +1,6 @@
 /** What a person does to the model's verdicts: grey out, bring back, revert, re-check a branch, verify, answer a question. */
 import { prisma } from "@hlia/db";
+import { questionKey } from "@hlia/shared";
 import { assessArticle } from "./assess";
 import { loadContext } from "./context";
 import { createFact, HttpError } from "./org";
@@ -119,19 +120,22 @@ export async function markStaleForFact(fact: { unitId: string | null; regulation
   else await prisma.nodeVerdict.updateMany({ where: { key: `u:${fact.unitId}` }, data: { stale: true } });
 }
 
-/** An answered question becomes a fact with its own id, so later verdicts can cite it. */
-export async function answerQuestion(input: { question: string; answer: string; unitId: string | null; by: string }) {
+/** An answered question becomes a fact with its own id, so later verdicts can cite it. The topic lets it answer every wording of the question. */
+export async function answerQuestion(input: { question: string; topic?: string | null; answer: string; unitId: string | null; by: string }) {
   if (!input.answer.trim()) throw new HttpError(400, "The answer is empty.");
   const fact = await createFact({
     unitId: input.unitId, statement: input.answer, status: "confirmed",
-    source: { type: "answer", question: input.question, by: input.by, at: new Date().toISOString() },
+    source: { type: "answer", question: input.question, ...(input.topic ? { topic: input.topic } : {}), by: input.by, at: new Date().toISOString() },
   });
   await markStaleForFact(fact);
   return fact;
 }
 
-/** Open questions across the regulation, grouped by question and unit, with the articles that raised them. */
-/** For a function owner: only the questions addressed to their function. */
+/**
+ * Open questions across the regulation, grouped by topic and unit (by wording for a question without a topic),
+ * with the articles that raised them. The first wording seen is the one shown.
+ * For a function owner: only the questions addressed to their function.
+ */
 export async function openQuestions(regulationId: string, actor: Actor = LEAD) {
   // a reset removes the organisation: there is nothing to ask about, and the UI must not keep a stale count
   if (!(await prisma.orgUnit.count({ where: { kind: "company" } }))) return [];
@@ -139,21 +143,32 @@ export async function openQuestions(regulationId: string, actor: Actor = LEAD) {
   const rows = await prisma.nodeVerdict.findMany({ where: { regulationId } });
   const byArticle = new Map<string, typeof rows>();
   for (const r of rows) byArticle.set(r.regNodeId, [...(byArticle.get(r.regNodeId) ?? []), r]);
-  const answers = new Map<string, { factId: string; statement: string }>();
+  type Answer = { factId: string; statement: string; question: string; unitId: string | null };
+  /** every answer under its wording key and, if it has one, its topic key */
+  const answers = new Map<string, Answer>();
   const allFacts = await prisma.fact.findMany();
   for (const f of allFacts) {
     const src = f.source as any;
-    if (src?.type === "answer") answers.set(`${src.question}|${f.unitId ?? ""}`, { factId: f.id, statement: f.statement });
+    if (src?.type !== "answer") continue;
+    const a: Answer = { factId: f.id, statement: f.statement, question: String(src.question ?? ""), unitId: f.unitId };
+    answers.set(questionKey({ question: a.question }, f.unitId), a);
+    if (src.topic) answers.set(questionKey({ question: a.question, topic: src.topic }, f.unitId), a);
   }
-  type Q = { id: string; question: string; askFunction: string | null; unitId: string | null; unitName: string; articles: Array<{ id: string; label: string }>; answer: { factId: string; statement: string } | null };
+  type Q = { id: string; question: string; topic: string | null; askFunction: string | null; unitId: string | null; unitName: string; articles: Array<{ id: string; label: string }>; answer: { factId: string; statement: string } | null };
   const out = new Map<string, Q>();
-  const add = (question: string, askFunction: string | null, unitId: string | null, article?: { id: string; label: string }) => {
-    const id = `${question}|${unitId ?? ""}`;
-    const q = out.get(id) ?? { id, question, askFunction, unitId, unitName: unitId ? ctx.unitName(unitId) : ctx.companyName, articles: [], answer: answers.get(id) ?? null };
-    if (article && !q.articles.some((a) => a.id === article.id)) q.articles.push(article);
-    out.set(id, q);
+  const used = new Set<string>();
+  const add = (q: { question: string; topic?: string | null; askFunction: string | null }, unitId: string | null, article?: { id: string; label: string }) => {
+    const id = questionKey(q, unitId);
+    let entry = out.get(id);
+    if (!entry) {
+      const a = answers.get(id) ?? answers.get(questionKey({ question: q.question }, unitId)) ?? null;
+      if (a) used.add(a.factId);
+      entry = { id, question: q.question, topic: q.topic || null, askFunction: q.askFunction, unitId, unitName: unitId ? ctx.unitName(unitId) : ctx.companyName, articles: [], answer: a ? { factId: a.factId, statement: a.statement } : null };
+      out.set(id, entry);
+    }
+    if (article && !entry.articles.some((x) => x.id === article.id)) entry.articles.push(article);
   };
-  for (const q of ((ctx.scopeCheck?.openQuestions as any) ?? []) as Array<{ question: string; askFunction: string | null }>) add(q.question, q.askFunction, null);
+  for (const q of ((ctx.scopeCheck?.openQuestions as any) ?? []) as Array<{ question: string; topic?: string; askFunction: string | null }>) add(q, null);
   for (const n of ctx.assessable) {
     const mine = byArticle.get(n.id);
     if (!mine) continue;
@@ -161,16 +176,16 @@ export async function openQuestions(regulationId: string, actor: Actor = LEAD) {
     const visit = (t: typeof tree, unitId: string | null) => {
       if (t.blocked || t.effective === "not") return;
       const uid = t.layer === "unit" ? t.key.slice(2) : unitId;
-      for (const q of (t.extra?.openQuestions ?? []) as Array<{ question: string; askFunction: string | null }>) add(q.question, q.askFunction, uid, { id: n.id, label: n.label });
+      for (const q of (t.extra?.openQuestions ?? []) as Array<{ question: string; topic?: string; askFunction: string | null }>) add(q, uid, { id: n.id, label: n.label });
       t.children.forEach((c) => visit(c, uid));
     };
     visit(tree, null);
   }
   // answered questions that no verdict raises any more are kept as history
-  for (const [id, a] of answers) {
-    if (out.has(id)) continue;
-    const [question, unitId] = id.split("|");
-    out.set(id, { id, question, askFunction: null, unitId: unitId || null, unitName: unitId ? ctx.unitName(unitId) : ctx.companyName, articles: [], answer: a });
+  for (const a of new Set(answers.values())) {
+    if (used.has(a.factId)) continue;
+    const id = questionKey({ question: a.question }, a.unitId);
+    out.set(id, { id, question: a.question, topic: null, askFunction: null, unitId: a.unitId, unitName: a.unitId ? ctx.unitName(a.unitId) : ctx.companyName, articles: [], answer: { factId: a.factId, statement: a.statement } });
   }
   return [...out.values()].filter((q) => addressedTo(actor, q));
 }

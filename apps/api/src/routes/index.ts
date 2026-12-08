@@ -157,10 +157,12 @@ api.get("/regulations/:id/questions", h(async (req) => review.openQuestions(req.
 api.post("/regulations/:id/questions/answer", h(async (req) => {
   const a = await actorOf(req);
   const question = String(req.body.question ?? ""), unitId = req.body.unitId ?? null;
+  // the topic comes from the open question itself, not from the client
+  const open = (await review.openQuestions(req.params.id)).find((q) => q.question === question && q.unitId === unitId);
   // an owner answers what was asked of their function, nothing else
   if (!a.lead && !(await review.openQuestions(req.params.id, a)).some((q) => q.question === question && q.unitId === unitId))
     throw new org.HttpError(403, `${a.name} can only answer questions addressed to their function.`);
-  return review.answerQuestion({ question, answer: String(req.body.answer ?? ""), unitId, by: a.name });
+  return review.answerQuestion({ question, topic: open?.topic ?? null, answer: String(req.body.answer ?? ""), unitId, by: a.name });
 }));
 
 // ------------------------------------------------------------ hand-off

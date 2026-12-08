@@ -52,7 +52,7 @@ export function unitCheck(i: UnitCheckIn): UnitCheckResult {
         const ra = "Regulatory Affairs";
         return { ...base, state: "needs_info" as const, confidence: "low" as const, citedFactIds: withTag("ai-in-product").map((f) => f.id),
           reason: "The article depends on whether the unit's AI software counts as high-risk. No fact states the device class or whether a notified body is involved.",
-          openQuestions: [{ question: `Which MDR class does the AI-enabled software of ${u.name} have, and does its conformity assessment involve a notified body?`, askFunction: ra }] };
+          openQuestions: [{ question: `Which MDR class does the AI-enabled software of ${u.name} have, and does its conformity assessment involve a notified body?`, topic: "device-class", askFunction: ra }] };
       }
       const cited = [...withTag("ai-in-product"), ...(highRisk ? cls : []), ...withTag("places-on-eu-market")].slice(0, 3).map((f) => f.id);
       return { ...base, state: "applies" as const, citedFactIds: cited,

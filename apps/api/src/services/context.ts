@@ -1,5 +1,6 @@
 import { prisma } from "@hlia/db";
 import type { RegNode } from "@hlia/db";
+import { questionKey } from "@hlia/shared";
 import type { ArticleIn, FactIn } from "../llm/types";
 import { HttpError } from "./org";
 
@@ -45,11 +46,13 @@ export async function loadOrgForChecks(regulationId: string | null = null) {
   const company = allUnits.find((u) => u.kind === "company");
   const group = allUnits.find((u) => u.kind === "group");
   const businessUnits = allUnits.filter((u) => u.kind === "unit" && u.inScope);
-  /** Answers already given: question text and unit, the same key openQuestions() groups by. */
+  /** Answers already given: keyed by topic and unit, and by exact wording and unit, as questionKey() builds them. */
   const answeredQuestions = new Set<string>();
   for (const f of facts) {
-    const src = f.source as { type?: string; question?: string } | null;
-    if (src?.type === "answer" && src.question) answeredQuestions.add(`${src.question}|${f.unitId ?? ""}`);
+    const src = f.source as { type?: string; question?: string; topic?: string } | null;
+    if (src?.type !== "answer" || !src.question) continue;
+    answeredQuestions.add(questionKey({ question: src.question }, f.unitId));
+    if (src.topic) answeredQuestions.add(questionKey({ question: src.question, topic: src.topic }, f.unitId));
   }
   /** The units of the check tree: business units in scope, then the group functions node. */
   const units = [...businessUnits, ...(group ? [group] : [])];

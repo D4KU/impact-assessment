@@ -47,7 +47,7 @@ export function regulationFacts(i: RegulationFactsIn): RegulationFacts {
         articleRef: scopeArticle?.label ?? "", basedOnFactIds: [...market.slice(0, 3), ...subject.slice(0, 3)],
       });
     } else {
-      openQuestions.push({ question: `Does ${i.company} place ${isAiReg ? "AI systems or products with AI functions" : "products covered by this regulation"} on the EU market, or use them in the EU?`, askFunction: "Regulatory Affairs" });
+      openQuestions.push({ question: `Does ${i.company} place ${isAiReg ? "AI systems or products with AI functions" : "products covered by this regulation"} on the EU market, or use them in the EU?`, topic: "eu-market-activity", askFunction: "Regulatory Affairs" });
     }
   }
 
@@ -63,12 +63,12 @@ export function regulationFacts(i: RegulationFactsIn): RegulationFacts {
           articleRef: ref, basedOnFactIds: factIds(via, "places-on-eu-market", ...(isAiReg ? ["ai-in-product"] : [])),
         });
       } else {
-        openQuestions.push({ question: `Which units place ${isAiReg ? "products with AI functions" : "products covered by this regulation"} on the EU market under the company's name?`, askFunction: "Regulatory Affairs" });
+        openQuestions.push({ question: `Which units place ${isAiReg ? "products with AI functions" : "products covered by this regulation"} on the EU market under the company's name?`, topic: "places-on-market", askFunction: "Regulatory Affairs" });
       }
     } else if (term === "deployer") {
       const ids = anyFact("uses-ai-internally");
       if (ids.length) facts.push({ statement: `${lead} is a deployer at company level: it uses AI systems internally under its own authority.`, articleRef: ref, basedOnFactIds: ids });
-      else openQuestions.push({ question: "Does the company use AI systems internally, and in which processes?", askFunction: "IT" });
+      else openQuestions.push({ question: "Does the company use AI systems internally, and in which processes?", topic: "uses-ai-internally", askFunction: "IT" });
     } else if (term === "importer" || term === "distributor") {
       const verb = term === "importer" ? "imports" : "distributes";
       const yes = anyFact(verb), no = anyFact(`not:${verb}`);
@@ -79,6 +79,7 @@ export function regulationFacts(i: RegulationFactsIn): RegulationFacts {
           question: term === "importer"
             ? "Does any unit place on the EU market products that carry the name of a company established outside the EU (acting as importer)?"
             : "Does any unit make third-party products available on the EU market without being their manufacturer or importer (acting as distributor)?",
+          topic: term === "importer" ? "acts-as-importer" : "acts-as-distributor",
           askFunction: "Regulatory Affairs",
         });
       }

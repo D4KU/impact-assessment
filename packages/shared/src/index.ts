@@ -10,9 +10,19 @@ import { z } from "zod";
 
 export const OpenQuestion = z.object({
   question: z.string().min(5),
+  topic: z.string().describe("Short lowercase slug naming the fact asked about, such as 'device-class'. The same fact always gets the same topic, whatever the wording."),
   askFunction: z.string().nullable().describe("Name of the function best placed to answer, or null"),
 });
 export type OpenQuestion = z.infer<typeof OpenQuestion>;
+
+/**
+ * What makes two questions the same one: the topic, or the exact wording for a question without one
+ * (stored before topics existed). Always together with the unit, since one fact is asked per unit.
+ */
+export function questionKey(q: { question: string; topic?: string | null }, unitId: string | null): string {
+  const topic = q.topic ? slug(q.topic) : "";
+  return topic ? `t:${topic}|${unitId ?? ""}` : `${q.question}|${unitId ?? ""}`;
+}
 
 export const Confidence = z.enum(["low", "medium", "high"]);
 

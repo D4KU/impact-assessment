@@ -1,6 +1,6 @@
 import { BranchCheckResult } from "@hlia/shared";
 import type { BranchCheckIn, PromptDef } from "../types";
-import { GROUND_RULES, articleBlock } from "./shared";
+import { GROUND_RULES, articleBlock, questionRules } from "./shared";
 
 /**
  * S4: layers 2 and 3 of the tree, once per article and set of functions.
@@ -9,10 +9,12 @@ import { GROUND_RULES, articleBlock } from "./shared";
  * The prompt does not name the unit. Nothing about a unit enters this step, so every unit with the same
  * functions and processes asks the same question; the answer is stored under its input and reused (D55).
  * The article comes before the functions, so calls for one article share the start of their prompt.
+ * For the same reason this step is not shown <known_questions>: they would differ from article to article and break the reuse.
+ * Its questions are grouped by topic afterwards instead.
  */
 export const branchCheck: PromptDef<BranchCheckIn, BranchCheckResult> = {
   task: "branch_check",
-  version: "branch-check@2",
+  version: "branch-check@4",
   reuse: true,
   schema: BranchCheckResult,
   system: `You route one article of a regulation inside a company: which functions have to act on it, and which of their processes it affects. The result is a hand-off. Each responsible function will later check its procedures against the article in detail, so a function you leave out will not look at it, and a function you add without cause loses time.
@@ -33,6 +35,8 @@ processes: for each responsible function, list the processes the article affects
 Scope and definition articles carry no process duty of their own: the function that tracks regulations is lead, with its regulatory intelligence process, and the others are not responsible.
 
 If <decided_by_reviewer> names functions, a person has already decided they are responsible. Keep them responsible and choose their processes.
+
+${questionRules({ known: false, step: "branch" })}
 
 ${GROUND_RULES}`,
   user: (i) => `Regulation: ${i.regulation.title}

@@ -9,7 +9,7 @@ import { GROUND_RULES, articleBlock, factsBlock } from "./shared";
  */
 export const regulationFacts: PromptDef<RegulationFactsIn, RegulationFacts> = {
   task: "regulation_facts",
-  version: "regulation-facts@1",
+  version: "regulation-facts@2",
   schema: RegulationFacts,
   system: `You prepare a regulatory impact assessment. Before any article is checked, you state how one company falls under one regulation. Your statements are stored as company facts, and every later step reads them.
 
@@ -30,6 +30,8 @@ Rules for the statements.
 - A statement without a supporting company fact is not written. Where the facts do not settle whether the company falls into a category that carries duties, write no fact and ask one question in openQuestions instead. Name the function best placed to answer it.
 - Public bodies (authorities, institutions, notified bodies) are not categories a company falls into. Do not write facts about them.
 - Statements under <set_by_a_person> were written or corrected by a person. Do not restate them and do not contradict them.
+
+Every question needs a topic: a short lowercase slug naming the fact asked for, such as "acts-as-importer". Ask only what would settle a category above, and prefer a question that can be answered with yes or no.
 
 ${GROUND_RULES}`,
   user: (i) => `Regulation: ${i.regulation.title} (short name: ${i.regulation.shortTitle})

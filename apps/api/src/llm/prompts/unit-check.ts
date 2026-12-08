@@ -1,13 +1,13 @@
 import { UnitCheckResult } from "@hlia/shared";
 import type { PromptDef, UnitCheckIn } from "../types";
-import { GROUND_RULES, articleBlock, factsBlock, regulationFactsBlock } from "./shared";
+import { GROUND_RULES, articleBlock, factsBlock, knownQuestionsBlock, questionRules, regulationFactsBlock } from "./shared";
 
 /**
  * S3: layer 1 of the tree. The article concerns the company; which of its units does it concern?
  */
 export const unitCheck: PromptDef<UnitCheckIn, UnitCheckResult> = {
   task: "unit_check",
-  version: "unit-check@2",
+  version: "unit-check@4",
   schema: UnitCheckResult,
   system: `You decide which units of a company one article of a regulation concerns. An earlier step has already established that the article concerns the company, and why.
 
@@ -30,6 +30,9 @@ A unit described as "group" stands for the company-level functions. It applies w
 
 Reasons are one or two sentences and name the deciding condition. Confidence is "high" only when a fact answers the condition directly.
 
+${questionRules({ known: true, step: "unit" })}
+The <known_questions> of a unit are listed inside that unit.
+
 ${GROUND_RULES}`,
   user: (i) => `Regulation: ${i.regulation.title}
 Company: ${i.company}
@@ -44,7 +47,7 @@ ${articleBlock(i.article)}
 Units to decide:
 
 ${i.units.map((u) => `<unit id="${u.unitId}" name="${u.name}" kind="${u.kind}">
-${factsBlock(u.facts)}
+${knownQuestionsBlock(u.knownQuestions)}${factsBlock(u.facts)}
 </unit>`).join("\n\n")}
 
 Decide for every unit.`,

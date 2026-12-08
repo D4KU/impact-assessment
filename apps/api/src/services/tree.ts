@@ -1,6 +1,6 @@
 import { prisma } from "@hlia/db";
 import type { NodeVerdict } from "@hlia/db";
-import type { NodeState } from "@hlia/shared";
+import { questionKey, type NodeState } from "@hlia/shared";
 import { factText, type Ctx } from "./context";
 import { ownRows, type Actor } from "./access";
 
@@ -36,7 +36,8 @@ export function buildTree(ctx: Ctx, rows: NodeVerdict[], opts: { keepAnsweredQue
     // A question that has been answered is no longer open, even before the article is re-checked.
     // The stored model answer keeps its question list; the answer fact decides what the reader sees.
     if (!opts.keepAnsweredQuestions && Array.isArray(merged.openQuestions)) {
-      merged.openQuestions = merged.openQuestions.filter((q: any) => !ctx.answeredQuestions.has(`${q?.question}|${unitId ?? ""}`));
+      // by topic, so a rewording of an answered question is answered too; by wording for a question without a topic
+      merged.openQuestions = merged.openQuestions.filter((q: any) => !ctx.answeredQuestions.has(questionKey(q, unitId)) && !ctx.answeredQuestions.has(questionKey({ question: q?.question }, unitId)));
     }
     return {
       key, layer, label, sublabel,

@@ -1,6 +1,6 @@
 import { CompanyCheckResult } from "@hlia/shared";
 import type { CompanyCheckIn, PromptDef } from "../types";
-import { GROUND_RULES, articleBlock, factsBlock, regulationFactsBlock } from "./shared";
+import { GROUND_RULES, articleBlock, factsBlock, knownQuestionsBlock, questionRules, regulationFactsBlock } from "./shared";
 
 /**
  * S2: layer 0 of the tree, once per article.
@@ -8,7 +8,7 @@ import { GROUND_RULES, articleBlock, factsBlock, regulationFactsBlock } from "./
  */
 export const companyCheck: PromptDef<CompanyCheckIn, CompanyCheckResult> = {
   task: "company_check",
-  version: "company-check@2",
+  version: "company-check@4",
   schema: CompanyCheckResult,
   system: `You decide whether one article of a regulation concerns one company at all. This is the outermost layer of a layered assessment; business units, functions and processes are decided later by other steps.
 
@@ -41,6 +41,8 @@ Work in this order.
 
 7. confidence: "high" when the addressee is explicit; "medium" when inferred; "low" when the article mixes addressees and the duty for the company is unclear.
 
+${questionRules({ known: true, step: "company" })}
+
 ${GROUND_RULES}`,
   user: (i) => `Regulation: ${i.regulation.title}
 Company: ${i.company}
@@ -49,7 +51,7 @@ ${regulationFactsBlock(i.regulationFacts)}
 
 ${factsBlock(i.facts)}
 
-${articleBlock(i.article)}
+${knownQuestionsBlock(i.knownQuestions)}${articleBlock(i.article)}
 
 Does this article concern ${i.company}?`,
 };

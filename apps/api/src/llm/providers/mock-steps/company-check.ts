@@ -38,7 +38,7 @@ export function companyCheck(i: CompanyCheckIn): CompanyCheckResult {
         reason: `Addressed to providers of general-purpose AI models. ${company} does not develop such models.` }
       : { ...base, state: "needs_info", confidence: "low", citedFactIds: [],
         reason: `Addressed to providers of general-purpose AI models. No company fact says whether ${company} develops such models.`,
-        openQuestions: [{ question: `Does ${company} develop general-purpose AI models or place them on the market?`, askFunction: "Responsible AI Office" }] };
+        openQuestions: [{ question: `Does ${company} develop general-purpose AI models or place them on the market?`, topic: "develops-gpai", askFunction: "Responsible AI Office" }] };
   }
 
   let nature: CompanyCheckResult["nature"];

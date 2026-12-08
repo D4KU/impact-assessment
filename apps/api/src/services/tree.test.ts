@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { questionKey } from "@hlia/shared";
 import type { Ctx } from "./context";
 import { buildTree, hasOpenQuestion } from "./tree";
 
@@ -49,6 +50,14 @@ describe("questions in the tree", () => {
     expect(tree.extra.openQuestions).toHaveLength(1);
     expect(tree.children[0]!.extra.openQuestions).toEqual([]);
     expect(hasOpenQuestion(tree)).toBe(true);
+  });
+
+  it("answers every wording of a topic, not only the wording that was answered", () => {
+    const answered = new Set([questionKey({ question, topic: "device-class" }, "u1")]);
+    const reworded = verdict("u:u1", { openQuestions: [{ question: "What is the device class of the unit's software?", topic: "device-class", askFunction: "Regulatory Affairs" }] });
+    const other = verdict("u:u1", { openQuestions: [{ question: "Does the unit import products?", topic: "imports-products", askFunction: "Regulatory Affairs" }] });
+    expect(buildTree(context(answered), [companyOk, reworded]).children[0]!.extra.openQuestions).toEqual([]);
+    expect(buildTree(context(answered), [companyOk, other]).children[0]!.extra.openQuestions).toHaveLength(1);
   });
 
   it("can keep answered questions for the history and export", () => {

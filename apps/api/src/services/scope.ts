@@ -10,6 +10,7 @@ import { getProvider, modelLabel, runTask } from "../llm";
 import { regulationFacts } from "../llm/prompts";
 import { factText, loadContext } from "./context";
 import { assertReady, createFact } from "./org";
+import { answeredTopics, cleanQuestions, MAX_QUESTIONS } from "./questions";
 
 const byPerson = (source: unknown) => {
   const s = source as { type?: string; editedBy?: string } | null;
@@ -53,7 +54,7 @@ export async function deriveRegulationFacts(regulationId: string, by: string) {
   }
 
   const p = getProvider();
-  const data = { openQuestions: result.openQuestions as any, provider: p.name, model: modelLabel(["regulation_facts"]), createdBy: by, createdAt: new Date() };
+  const data = { openQuestions: cleanQuestions(result.openQuestions, { max: MAX_QUESTIONS.scope, vocabulary: answeredTopics(ctx.facts) }) as any, provider: p.name, model: modelLabel(["regulation_facts"]), createdBy: by, createdAt: new Date() };
   await prisma.scopeCheck.upsert({ where: { regulationId }, create: { regulationId, ...data }, update: data });
   // every article verdict rests on these facts
   if (gone.length || fresh.length) await prisma.nodeVerdict.updateMany({ where: { regulationId }, data: { stale: true } });

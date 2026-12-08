@@ -57,6 +57,8 @@ export interface LlmProvider {
 export type RegulationIn = { id: string; title: string; shortTitle: string };
 export type ArticleIn = { id: string; label: string; title: string; path: string; text: string };
 export type FactIn = { id: string; unitId: string | null; unitName: string; statement: string; tags: string[] };
+/** A question that is open now, shown to the model so it asks the same thing in the same words, not again in its own. */
+export type KnownQuestion = { topic: string; question: string };
 
 export type StructureExtractionIn = { documentName: string; text: string };
 export type OrgExtractionIn = { documentName: string; text: string; knownUnits: string[] };
@@ -77,13 +79,15 @@ export type CompanyCheckIn = {
   regulationFacts: FactIn[];
   /** company-level facts that hold for every regulation */
   facts: FactIn[];
+  /** company-level questions that are open now */
+  knownQuestions?: KnownQuestion[];
 };
 
 export type UnitCheckIn = {
   regulation: RegulationIn; company: string; article: ArticleIn;
   nature: string; companyReason: string;
   regulationFacts: FactIn[];
-  units: Array<{ unitId: string; name: string; kind: string; facts: FactIn[] }>;
+  units: Array<{ unitId: string; name: string; kind: string; facts: FactIn[]; knownQuestions?: KnownQuestion[] }>;
 };
 
 /**

@@ -14,12 +14,49 @@
  */
 import { prisma } from "@hlia/db";
 import type { OrgUnit, RegNode } from "@hlia/db";
-import type { NodeState } from "@hlia/shared";
+import { questionKey, slug, type NodeState } from "@hlia/shared";
 import { runTask } from "../llm";
+import type { KnownQuestion } from "../llm/types";
 import { branchCheck, companyCheck, unitCheck } from "../llm/prompts";
 import { currentFactsSignature, factsSignature, type Ctx } from "./context";
+import { answeredTopics, cleanQuestions, MAX_QUESTIONS } from "./questions";
 
 const toState = (s: string): NodeState => (s === "applies" || s === "responsible" ? "applies" : s === "needs_info" ? "needs_info" : "not");
+
+/** At most this many known questions go into one prompt; one topic is listed once. */
+const MAX_KNOWN = 20;
+
+/**
+ * What the model is told about questions, and what the code folds new questions into, as one lookup per article:
+ *  - known: the questions that are open now, per unit ("" for the company level). A model told which questions
+ *    already exist words a gap the same way instead of in its own words every time. The answered ones need no
+ *    listing: they are facts, and the model reads them there.
+ *  - vocabulary: every topic in use in this regulation, answered or open, sorted. A new question whose topic names
+ *    the same fact as one of these is stored under that topic (services/questions.ts).
+ */
+async function questionContext(ctx: Ctx): Promise<{ known: Map<string, KnownQuestion[]>; vocabulary: string[] }> {
+  const rows = await prisma.nodeVerdict.findMany({
+    where: { regulationId: ctx.regulation.id, layer: { in: ["company", "unit"] }, aiState: "needs_info" },
+    select: { key: true, extra: true },
+  });
+  const known = new Map<string, KnownQuestion[]>();
+  const vocabulary = new Set<string>(answeredTopics(ctx.facts));
+  const add = (unitId: string, q: any) => {
+    if (!q?.topic || !q?.question) return;
+    vocabulary.add(slug(q.topic));
+    if (ctx.answeredQuestions.has(questionKey(q, unitId || null)) || ctx.answeredQuestions.has(questionKey({ question: q.question }, unitId || null))) return;
+    const list = known.get(unitId) ?? [];
+    if (list.length < MAX_KNOWN && !list.some((x) => x.topic === q.topic)) list.push({ topic: q.topic, question: q.question });
+    known.set(unitId, list);
+  };
+  for (const q of ((ctx.scopeCheck?.openQuestions as any[]) ?? [])) add("", q);
+  for (const r of rows) {
+    const unitId = r.key === "company" ? "" : r.key.startsWith("u:") ? r.key.slice(2) : null;
+    if (unitId === null) continue;
+    for (const q of ((r.extra as any)?.openQuestions ?? []) as any[]) add(unitId, q);
+  }
+  return { known, vocabulary: [...vocabulary].sort() };
+}
 
 type AiData = { aiState: NodeState; aiBy?: "model" | "rule"; aiReason?: string; citedFactIds?: string[]; confidence?: string | null; extra?: any };
 
@@ -55,6 +92,7 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
   };
 
   let nature = (existing.find((r) => r.key === "company")?.extra as any)?.nature ?? "obligation";
+  const { known, vocabulary } = await questionContext(ctx);
 
   // ------------------------------------------------------------ layers 0 and 1
   if (!opts.unitIds) {
@@ -62,11 +100,12 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
     const cc = await runTask(companyCheck, {
       regulation: ctx.regulationIn, company: ctx.companyName, article, regulationFacts,
       facts: ctx.generalFacts.filter((f) => f.unitId === null).map(ctx.toFactIn),
+      knownQuestions: known.get("") ?? [],
     }, { regNodeId: node.id });
     nature = cc.nature;
     await write("company", "company", {
       aiState: toState(cc.state), aiReason: cc.reason, citedFactIds: cc.citedFactIds, confidence: cc.confidence,
-      extra: { nature: cc.nature, landsIn: cc.landsIn, addressee: cc.addressee, openQuestions: cc.openQuestions },
+      extra: { nature: cc.nature, landsIn: cc.landsIn, addressee: cc.addressee, openQuestions: cleanQuestions(cc.openQuestions, { state: cc.state, max: MAX_QUESTIONS.company, vocabulary }) },
     });
 
     if (eff("company") === "applies") {
@@ -86,12 +125,12 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
       if (candidates.length) {
         const uc = await runTask(unitCheck, {
           regulation: ctx.regulationIn, company: ctx.companyName, article, nature: cc.nature, companyReason: cc.reason, regulationFacts,
-          units: candidates.map((u) => ({ unitId: u.id, name: u.name, kind: u.kind, facts: ctx.factsOf(u.id) })),
+          units: candidates.map((u) => ({ unitId: u.id, name: u.name, kind: u.kind, facts: ctx.factsOf(u.id), knownQuestions: known.get(u.id) ?? [] })),
         }, { regNodeId: node.id });
         for (const c of candidates) {
           const r = uc.units.find((u) => u.unitId === c.id);
           await write(`u:${c.id}`, "unit", r
-            ? { aiState: toState(r.state), aiReason: r.reason, citedFactIds: r.citedFactIds, confidence: r.confidence, extra: { openQuestions: r.openQuestions } }
+            ? { aiState: toState(r.state), aiReason: r.reason, citedFactIds: r.citedFactIds, confidence: r.confidence, extra: { openQuestions: cleanQuestions(r.openQuestions, { state: r.state, max: MAX_QUESTIONS.unit, vocabulary }) } }
             : { aiState: "unchecked", aiReason: "The model returned no verdict for this unit." });
         }
       }
@@ -121,12 +160,14 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
       // a reviewer's decision is part of the input: a unit with an override asks its own question
       forcedFunctionIds: fns.filter((f) => human.get(`f:${f.id}`) === "applies").map((f) => ref.get(f.id)!),
     }, { regNodeId: node.id });
+    // a question belongs to the function it names; the limit and the topics are the code's, not the model's
+    const branchQuestions = cleanQuestions(bc.openQuestions, { max: MAX_QUESTIONS.branch, vocabulary });
 
     for (const f of fns) {
       const r = bc.functions.find((x) => x.functionId === ref.get(f.id));
       const fKey = `f:${f.id}`;
       await write(fKey, "function", r
-        ? { aiState: toState(r.state), aiReason: r.reason, confidence: r.confidence, extra: { lead: r.lead, openQuestions: bc.openQuestions.filter((q) => q.askFunction === f.name) } }
+        ? { aiState: toState(r.state), aiReason: r.reason, confidence: r.confidence, extra: { lead: r.lead, openQuestions: branchQuestions.filter((q) => q.askFunction === f.name) } }
         : { aiState: "unchecked", aiReason: "The model returned no verdict for this function." });
       if (eff(fKey) !== "applies") continue;
       const own = new Set(ctx.processesOf(f.key).map((p) => p.id));

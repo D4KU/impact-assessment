@@ -161,8 +161,8 @@ function QuestionCard({ q }: { q: Question }) {
   const app = useApp();
   const [text, setText] = useState("");
   const answer = useAct((statement: string) => post(`/regulations/${app.regId}/questions/answer`, { question: q.question, answer: statement, unitId: q.unitId }));
-  // One-click shortcut, offered on every question. The fact keeps the question with the answer, so it reads on its own when a verdict cites it.
-  const quick = (word: "Yes" | "No") => answer.mutate(`${q.question.trim()} ${word}.`, { onSuccess: () => setText("") });
+  // One-click shortcut, offered on every question. Only the word is stored: the fact keeps its question in its source, and factText() joins the two where a reader sees them.
+  const quick = (word: "Yes" | "No") => answer.mutate(word, { onSuccess: () => setText("") });
   return (
     <div className="rounded-[10px] border border-lav bg-paper/70 p-3">
       <div className="flex items-start gap-2">
