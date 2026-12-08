@@ -87,6 +87,7 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
   // ------------------------------------------------------------ layers 0 and 1
   if (!opts.unitIds) {
     const regulationFacts = ctx.regulationFacts.map(ctx.toFactIn);
+    // The facts given here decide which rows a changed fact marks stale: keep services/stale-scope.ts in step (guard: llm/prompts/fact-readers.test.ts).
     const cc = await runTask(companyCheck, {
       regulation: ctx.regulationIn, company: ctx.companyName, article, regulationFacts,
       facts: ctx.generalFacts.filter((f) => f.unitId === null).map(ctx.toFactIn),
@@ -112,6 +113,7 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
       }
 
       if (candidates.length) {
+        // Facts given here (a unit's own, plus the company-level ones for the group node) decide what services/stale-scope.ts marks.
         const uc = await runTask(unitCheck, {
           regulation: ctx.regulationIn, company: ctx.companyName, article, nature: cc.nature, companyReason: cc.reason, regulationFacts,
           units: candidates.map((u) => ({ unitId: u.id, name: u.name, kind: u.kind, facts: ctx.factsOf(u.id) })),
@@ -140,6 +142,7 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
       seen.set(f.key, n);
       return [f.id, n === 1 ? f.key : `${f.key}-${n}`];
     }));
+    // S4 is given no facts, so no fact marks a function or process row stale (services/stale-scope.ts). Giving it any changes that.
     const bc = await runTask(branchCheck, {
       regulation: ctx.regulationIn, company: ctx.companyName, article, nature, unitKind: unit.kind,
       functions: fns.map((f) => ({

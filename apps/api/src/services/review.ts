@@ -6,6 +6,7 @@ import { loadContext } from "./context";
 import { createFact, HttpError } from "./org";
 import { buildTree } from "./tree";
 import { addressedTo, viewOf, type Actor } from "./access";
+import { staleWhere } from "./stale-scope";
 
 const layerOf = (key: string) => (key === "company" ? "company" : key.startsWith("u:") ? "unit" : key.startsWith("f:") ? "function" : "process");
 
@@ -110,14 +111,14 @@ export async function verifyAllClear(regulationId: string, by: string) {
 }
 
 /**
- * A new or changed fact can change any verdict that rests on it.
- * Fact about one regulation: every verdict of that regulation becomes stale.
- * General company-level fact: every verdict. Unit-level fact: the verdicts about that unit.
+ * A new or changed fact can change any verdict that rests on it: the rows whose step was shown it.
+ * Fact about one regulation: every verdict of that regulation.
+ * General company-level fact: the company row of every article, and the group node's row.
+ * Unit-level fact: the row of that unit. Which rows read which facts is in services/stale-scope.ts.
  */
 export async function markStaleForFact(fact: { unitId: string | null; regulationId?: string | null }) {
-  if (fact.regulationId) await prisma.nodeVerdict.updateMany({ where: { regulationId: fact.regulationId }, data: { stale: true } });
-  else if (fact.unitId === null) await prisma.nodeVerdict.updateMany({ data: { stale: true } });
-  else await prisma.nodeVerdict.updateMany({ where: { key: `u:${fact.unitId}` }, data: { stale: true } });
+  const group = await prisma.orgUnit.findFirst({ where: { kind: "group" }, select: { id: true } });
+  await prisma.nodeVerdict.updateMany({ where: staleWhere(fact, group?.id ?? null), data: { stale: true } });
 }
 
 /** An answered question becomes a fact with its own id, so later verdicts can cite it. The topic lets it answer every wording of the question. */
