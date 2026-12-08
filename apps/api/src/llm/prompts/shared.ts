@@ -18,9 +18,9 @@ export const GROUND_RULES = `Ground rules
  * a model that words the same fact's question differently still gives the topic of what it asks for, and
  * services/questions.ts folds the two onto one question.
  */
-export function questionRules(step: "company" | "unit" | "branch"): string {
+export function questionRules(step: "company" | "unit"): string {
   // the same limits services/questions.ts enforces, whatever the model returns
-  const limit = step === "company" ? "Ask at most one question." : step === "unit" ? "Ask at most one question per unit." : "Ask at most two questions in all.";
+  const limit = step === "company" ? "Ask at most one question." : "Ask at most one question per unit.";
   return `Questions
 These rules come before the ground rule on "needs_info".
 - Ask only when the answer would change your verdict. If every possible answer leads to the same verdict, decide, and set confidence to "low" when you are unsure. A question belongs with a "needs_info" verdict only.

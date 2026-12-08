@@ -31,13 +31,19 @@ export function buildTree(ctx: Ctx, rows: NodeVerdict[], opts: { keepAnsweredQue
 
   const make = (key: string, layer: TreeNode["layer"], label: string, sublabel: string, parentOk: boolean, extra: any = {}, unitId: string | null = null): TreeNode => {
     const r = byKey.get(key);
-    const effective = ((r?.humanState ?? r?.aiState) as NodeState) ?? "unchecked";
+    let effective = ((r?.humanState ?? r?.aiState) as NodeState) ?? "unchecked";
     const merged = { ...((r?.extra as any) ?? {}), ...extra };
     // A question that has been answered is no longer open, even before the article is re-checked.
     // The stored model answer keeps its question list; the answer fact decides what the reader sees.
     if (!opts.keepAnsweredQuestions && Array.isArray(merged.openQuestions)) {
+      const stored = merged.openQuestions as any[];
       // by topic, so a rewording of an answered question is answered too; by wording for a question without a topic
-      merged.openQuestions = merged.openQuestions.filter((q: any) => !ctx.answeredQuestions.has(questionKey(q, unitId)) && !ctx.answeredQuestions.has(questionKey({ question: q?.question }, unitId)));
+      const open = stored.filter((q: any) => !ctx.answeredQuestions.has(questionKey(q, unitId)) && !ctx.answeredQuestions.has(questionKey({ question: q?.question }, unitId)));
+      merged.openQuestions = open;
+      // S4 is given no facts, so a function-level "needs_info" only exists to carry its question. Once every
+      // question is answered there is nothing left to wait for: the function is responsible. This keeps the
+      // row out of "needs info" until the article is re-checked, without changing the stored model verdict.
+      if (layer === "function" && effective === "needs_info" && stored.length > 0 && open.length === 0) effective = "applies";
     }
     return {
       key, layer, label, sublabel,
@@ -81,16 +87,25 @@ export type Letter = "A" | "NA" | "?" | "-";
 
 /**
  * The status shown in the table of contents, derived from the tree.
- * An article is applicable as soon as one unit is concerned; "?" means nobody can say yet.
+ * "?" wins over "A": a needs_info anywhere under an applying company leaves the article unsettled, even
+ * when a unit or function already applies. "A" therefore means at least one unit applies and no row is
+ * waiting for information; an unchecked branch is a separate gap and does not override A.
  */
 export function letterOf(tree: TreeNode): Letter {
   if (!tree.ai && !tree.human) return "-";
   if (tree.effective === "unchecked") return "-";
   if (tree.effective === "needs_info") return "?";
   if (tree.effective !== "applies") return "NA";
-  const units = tree.children;
-  if (units.some((u) => u.effective === "applies")) return "A";
-  if (units.some((u) => u.effective === "needs_info" || u.effective === "unchecked")) return "?";
+  let applies = false, needs = false, unknown = false;
+  walk(tree, (n) => {
+    if (n === tree || n.blocked || n.effective === "not") return;
+    if (n.effective === "needs_info") needs = true;
+    else if (n.effective === "applies") applies = true;
+    else if (n.effective === "unchecked") unknown = true;
+  });
+  if (needs) return "?";
+  if (applies) return "A";
+  if (unknown) return "?";
   return "NA";
 }
 
@@ -110,14 +125,18 @@ export async function rowsByArticle(regulationId: string) {
   return map;
 }
 
-/** The letter an owner sees: does the article reach one of their functions? */
-function letterForOwner(tree: TreeNode, actor: Actor): Letter {
+/**
+ * The letter an owner sees: does the article reach one of their functions?
+ * "?" again wins over "A": one of their rows waiting for information keeps the whole article open for them.
+ */
+export function letterForOwner(tree: TreeNode, actor: Actor): Letter {
   if ((!tree.ai && !tree.human) || tree.effective === "unchecked") return "-";
   const mine = ownRows(actor, tree);
-  if (mine.some((f) => !f.blocked && f.effective === "applies")) return "A";
   if (tree.effective === "needs_info") return "?";
   if (tree.children.some((u) => actor.unitIds.has(u.key.slice(2)) && !u.blocked && u.effective === "needs_info")) return "?";
-  if (mine.some((f) => !f.blocked && (f.effective === "needs_info" || f.effective === "unchecked"))) return "?";
+  if (mine.some((f) => !f.blocked && f.effective === "needs_info")) return "?";
+  if (mine.some((f) => !f.blocked && f.effective === "applies")) return "A";
+  if (mine.some((f) => !f.blocked && f.effective === "unchecked")) return "?";
   return "NA";
 }
 

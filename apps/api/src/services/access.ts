@@ -10,7 +10,7 @@
  */
 import type { Request } from "express";
 import { prisma } from "@hlia/db";
-import { PERSONAS, functionKey } from "@hlia/shared";
+import { PERSONAS, sameFunction } from "@hlia/shared";
 import { HttpError } from "./org";
 import type { TreeNode } from "./tree";
 
@@ -72,10 +72,5 @@ export function ownRows(a: Actor, tree: TreeNode): TreeNode[] {
 export function addressedTo(a: Actor, q: { askFunction: string | null; unitId: string | null }) {
   if (a.lead) return true;
   if (!q.askFunction) return false;
-  const ask = q.askFunction.toLowerCase();
-  const askKey = functionKey(q.askFunction);
-  return a.functions.some((f) => {
-    const sameFunction = f.name.toLowerCase() === ask || functionKey(f.name) === askKey;
-    return sameFunction && (q.unitId === null || f.group || q.unitId === f.unitId);
-  });
+  return a.functions.some((f) => sameFunction(q.askFunction, f.name) && (q.unitId === null || f.group || q.unitId === f.unitId));
 }

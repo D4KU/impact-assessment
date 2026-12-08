@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { questionKey } from "@hlia/shared";
+import type { Actor } from "./access";
 import type { Ctx } from "./context";
-import { buildTree, hasOpenQuestion } from "./tree";
+import { buildTree, hasOpenQuestion, letterForOwner, letterOf } from "./tree";
 
 const question = "Which MDR class does the software have?";
 const answer = `${question}|u1`;
@@ -15,6 +16,37 @@ function context(answeredQuestions: Set<string>): Ctx {
     facts: [],
     parentName: () => "",
     functionsOf: () => [],
+    processesOf: () => [],
+    sopsOf: () => [],
+  } as unknown as Ctx;
+}
+
+/** Only the parts of the context that buildTree reads, with one function under u1. */
+function functionContext(answeredQuestions: Set<string>): Ctx {
+  return {
+    companyName: "Acme",
+    units: [{ id: "u1", name: "Unit One", kind: "unit" }],
+    answeredQuestions,
+    facts: [],
+    parentName: () => "",
+    functionsOf: () => [{ id: "ra", key: "ra", name: "Regulatory Affairs", ownerName: "Clara" }],
+    processesOf: () => [],
+    sopsOf: () => [],
+  } as unknown as Ctx;
+}
+
+/** Only the parts of the context that buildTree reads, with RA and Quality under u1, both owned by Clara. */
+function twoFunctionContext(answeredQuestions: Set<string>): Ctx {
+  return {
+    companyName: "Acme",
+    units: [{ id: "u1", name: "Unit One", kind: "unit" }],
+    answeredQuestions,
+    facts: [],
+    parentName: () => "",
+    functionsOf: () => [
+      { id: "ra", key: "ra", name: "Regulatory Affairs", ownerName: "Clara" },
+      { id: "quality", key: "quality", name: "Quality", ownerName: "Clara" },
+    ],
     processesOf: () => [],
     sopsOf: () => [],
   } as unknown as Ctx;
@@ -63,5 +95,60 @@ describe("questions in the tree", () => {
   it("can keep answered questions for the history and export", () => {
     const tree = buildTree(context(new Set([answer])), [companyOk, unitRow], { keepAnsweredQuestions: true });
     expect(tree.children[0]!.extra.openQuestions).toHaveLength(1);
+  });
+});
+
+describe("function-layer needs info", () => {
+  const processQuestion = { question: "Does Regulatory Affairs have a process for conformity assessment?", topic: "regulatory-process-existence", askFunction: "ra" };
+  const unitApplies = verdict("u:u1", {}, "applies");
+
+  it("is resolved by an answer when all of its questions are answered", () => {
+    const answered = new Set([questionKey(processQuestion, "u1")]);
+    const tree = buildTree(functionContext(answered), [companyOk, unitApplies, verdict("f:ra", { openQuestions: [processQuestion] })]);
+    const fn = tree.children[0]!.children[0]!;
+    expect(fn.extra.openQuestions).toEqual([]);
+    expect(fn.effective).toBe("applies");
+  });
+
+  it("stays needs info while a question is open or when the model attached none", () => {
+    const open = buildTree(functionContext(new Set()), [companyOk, unitApplies, verdict("f:ra", { openQuestions: [processQuestion] })]);
+    expect(open.children[0]!.children[0]!.effective).toBe("needs_info");
+    const stranded = buildTree(functionContext(new Set()), [companyOk, unitApplies, verdict("f:ra", { openQuestions: [] })]);
+    expect(stranded.children[0]!.children[0]!.effective).toBe("needs_info");
+  });
+});
+
+describe("TOC letters", () => {
+  const unitApplies = verdict("u:u1", {}, "applies");
+  const clara: Actor = {
+    id: "clara", name: "Clara Fischer", title: "", lead: false,
+    functions: [
+      { id: "ra", name: "Regulatory Affairs", unitId: "u1", unitName: "Unit One", group: false },
+      { id: "quality", name: "Quality", unitId: "u1", unitName: "Unit One", group: false },
+    ],
+    functionIds: new Set(["ra", "quality"]),
+    unitIds: new Set(["u1"]),
+  };
+
+  it("shows ? over A when any non-blocked row needs information", () => {
+    const tree = buildTree(functionContext(new Set()), [companyOk, unitApplies, verdict("f:ra", {})]);
+    expect(tree.children[0]!.children[0]!.effective).toBe("needs_info");
+    expect(letterOf(tree)).toBe("?");
+  });
+
+  it("shows A when every row applies, even if another branch is unchecked", () => {
+    const tree = buildTree(twoFunctionContext(new Set()), [companyOk, unitApplies, verdict("f:ra", {}, "applies")]);
+    expect(tree.children[0]!.children[1]!.effective).toBe("unchecked");
+    expect(letterOf(tree)).toBe("A");
+  });
+
+  it("shows ? over A for an owner when one of their functions needs information and another applies", () => {
+    const tree = buildTree(twoFunctionContext(new Set()), [companyOk, unitApplies, verdict("f:ra", {}), verdict("f:quality", {}, "applies")]);
+    expect(letterForOwner(tree, clara)).toBe("?");
+  });
+
+  it("shows A for an owner when all of their functions apply", () => {
+    const tree = buildTree(twoFunctionContext(new Set()), [companyOk, unitApplies, verdict("f:ra", {}, "applies"), verdict("f:quality", {}, "applies")]);
+    expect(letterForOwner(tree, clara)).toBe("A");
   });
 });

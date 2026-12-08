@@ -3,7 +3,7 @@
  * The prompts ask for these things (llm/prompts/shared.ts, questionRules); a model follows them most of the time,
  * and these functions make the rest deterministic.
  */
-import { slug, type OpenQuestion } from "@hlia/shared";
+import { sameFunction, slug, type OpenQuestion } from "@hlia/shared";
 
 /** The most questions one result may carry: the company check, one unit, and the whole function check. The scope step asks about several roles, so its cap only stops a runaway answer. */
 export const MAX_QUESTIONS = { company: 1, unit: 1, branch: 2, scope: 20 } as const;
@@ -68,6 +68,18 @@ export function cleanQuestions(
     if (out.length >= opts.max) break;
   }
   return out;
+}
+
+/**
+ * The questions of a branch check that belong to one function. The model sees the function's display
+ * name and the id it was given ("ra", or "ra-2" for a second function of that kind), and may answer with
+ * either, with the stable key, or with a slug. Match all of them, so a question is never lost.
+ */
+export function questionsForFunction(
+  questions: readonly OpenQuestion[],
+  fn: { name: string; ref: string },
+): OpenQuestion[] {
+  return questions.filter((q) => q.askFunction != null && (sameFunction(q.askFunction, fn.name) || sameFunction(q.askFunction, fn.ref)));
 }
 
 /** The topics of the answers already given, from the facts that carry the question they answer. */

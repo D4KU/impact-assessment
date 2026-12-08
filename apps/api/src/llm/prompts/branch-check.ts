@@ -1,6 +1,6 @@
 import { BranchCheckResult } from "@hlia/shared";
 import type { BranchCheckIn, PromptDef } from "../types";
-import { GROUND_RULES, articleBlock, questionRules } from "./shared";
+import { GROUND_RULES, articleBlock } from "./shared";
 
 /**
  * S4: layers 2 and 3 of the tree, once per article and set of functions.
@@ -9,12 +9,14 @@ import { GROUND_RULES, articleBlock, questionRules } from "./shared";
  * The prompt does not name the unit. Nothing about a unit enters this step, so every unit with the same
  * functions and processes asks the same question; the answer is stored under its input and reused (D55).
  * The article comes before the functions, so calls for one article share the start of their prompt.
- * For the same reason this step is not shown <known_questions>: they would differ from article to article and break the reuse.
- * Its questions are grouped by topic afterwards instead.
+ *
+ * S4 is given no facts: a question asked here could not be answered by one. A gap in the process catalogue
+ * is therefore stated in the function's reason, with low confidence, as a gap to raise with the function
+ * owner (D30) — never as a "needs_info" verdict with an open question.
  */
 export const branchCheck: PromptDef<BranchCheckIn, BranchCheckResult> = {
   task: "branch_check",
-  version: "branch-check@4",
+  version: "branch-check@5",
   reuse: true,
   schema: BranchCheckResult,
   system: `You route one article of a regulation inside a company: which functions have to act on it, and which of their processes it affects. The result is a hand-off. Each responsible function will later check its procedures against the article in detail, so a function you leave out will not look at it, and a function you add without cause loses time.
@@ -22,11 +24,12 @@ export const branchCheck: PromptDef<BranchCheckIn, BranchCheckResult> = {
 You are given the article and the functions of a unit, each with the processes it owns. The unit is not named: your answer is used for every unit of the company that has these functions, so decide from the article and the functions alone.
 
 For every function, exactly once:
-- "responsible": the article requires something this function does, decides or documents.
+- "responsible": the article requires something this function does, decides or documents. When the article clearly requires an activity from this function and none of its processes covers it, keep it "responsible" with confidence "low" and say in the reason that no process in the catalogue covers the activity: it is a gap to raise with the function owner, not a question.
 - "not_responsible": it does not. Still give a one-sentence reason, so a reviewer can see why the function was left out.
-- "needs_info": the article clearly requires an activity, the function is the natural owner, but none of its processes covers it. Ask who owns that activity.
 
-confidence, for every function: "high" when the article names the activity this function carries out, or plainly has nothing to do with it; "medium" when you infer it from the function's processes; "low" when the duty could as well fall to another function.
+Do not use "needs_info" and do not ask a question at this layer: this step is given no company facts, so a question raised here could not be answered by one. Decide every function from the article and the processes it owns.
+
+confidence, for every function: "high" when the article names the activity this function carries out, or plainly has nothing to do with it; "medium" when you infer it from the function's processes; "low" when the duty could as well fall to another function or the catalogue leaves a gap.
 
 lead: mark as lead the function that would coordinate the response to this article. At least one responsible function is lead. Other responsible functions contribute.
 
@@ -36,9 +39,9 @@ Scope and definition articles carry no process duty of their own: the function t
 
 If <decided_by_reviewer> names functions, a person has already decided they are responsible. Keep them responsible and choose their processes.
 
-${questionRules("branch")}
+${GROUND_RULES}
 
-${GROUND_RULES}`,
+At this step the ground rule on "needs_info" does not apply: you are given no company facts, so decide every function as "responsible" or "not_responsible". A missing process is stated in the reason with confidence "low", not asked as a question.`,
   user: (i) => `Regulation: ${i.regulation.title}
 Company: ${i.company}
 The functions belong to: ${i.unitKind === "group" ? "the group level of the company" : "a business unit"}

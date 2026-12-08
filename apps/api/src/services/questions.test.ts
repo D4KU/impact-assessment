@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answeredTopics, canonicalTopic, cleanQuestions, MAX_QUESTIONS } from "./questions";
+import { answeredTopics, canonicalTopic, cleanQuestions, MAX_QUESTIONS, questionsForFunction } from "./questions";
 
 const q = (question: string, topic: string) => ({ question, topic, askFunction: null });
 
@@ -66,6 +66,19 @@ describe("cleanQuestions", () => {
 
   it("returns nothing for nothing", () => {
     expect(cleanQuestions(undefined, { state: "needs_info", max: 1, vocabulary: [] })).toEqual([]);
+  });
+});
+
+describe("questionsForFunction", () => {
+  const ask = (askFunction: string | null) => ({ question: "Does the function have a process?", topic: "process-existence", askFunction });
+
+  it("attaches a branch question whether the model names the function by key, name or slug", () => {
+    const listed = [ask("ra"), ask("Regulatory Affairs"), ask("regulatory-affairs"), ask("quality"), ask(null)];
+    expect(questionsForFunction(listed, { name: "Regulatory Affairs", ref: "ra" })).toHaveLength(3);
+  });
+
+  it("does not attach another function's question", () => {
+    expect(questionsForFunction([ask("quality")], { name: "Regulatory Affairs", ref: "ra" })).toEqual([]);
   });
 });
 

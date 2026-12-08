@@ -60,6 +60,15 @@ describe("the reusable steps (D55)", () => {
     expect(unitCheck.system).not.toContain("listed inside that unit");
   });
 
+  it("S4 asks no question: its input holds no fact that could answer one", () => {
+    // a process-catalogue gap is stated in the reason, with low confidence (D30); a "needs_info"
+    // question at this layer could never be settled by a company fact
+    expect(branchCheck.system).not.toContain('- "needs_info"');
+    expect(branchCheck.system).not.toContain("Ask at most two questions");
+    expect(branchCheck.system).toContain("no process in the catalogue covers");
+    expect(branchCheck.system).toContain('confidence "low"');
+  });
+
   it("still carry what the answer rests on: the article, the regulation facts, each unit's facts", () => {
     const company = companyCheck.user(companyIn);
     expect(company).toContain("Classification rules for high-risk AI systems");

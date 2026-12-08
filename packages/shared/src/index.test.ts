@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { functionKey, PERSONAS, questionKey, slug } from "./index";
+import { functionKey, PERSONAS, questionKey, sameFunction, slug } from "./index";
 
 describe("questionKey", () => {
   it("gives two wordings of one topic the same key for the same unit", () => {
@@ -46,6 +46,25 @@ describe("functionKey", () => {
 
   it("falls back to a slug for a function it does not know", () => {
     expect(functionKey("Finance")).toBe("finance");
+  });
+});
+
+describe("sameFunction", () => {
+  it.each([
+    ["Regulatory Affairs", "ra"],
+    ["regulatory-affairs", "ra"],
+    ["Regulatory Affairs", "regulatory affairs"],
+    ["Quality", "quality"],
+    ["Product Management & Marketing", "marketing"],
+    ["R&D", "rd"],
+  ])("matches %j and %j", (a, b) => {
+    expect(sameFunction(a, b)).toBe(true);
+  });
+
+  it("keeps different functions and a numbered duplicate apart", () => {
+    expect(sameFunction("ra", "quality")).toBe(false);
+    expect(sameFunction("ra", "ra-2")).toBe(false);
+    expect(sameFunction(null, "ra")).toBe(false);
   });
 });
 

@@ -18,7 +18,7 @@ import { slug, type NodeState } from "@hlia/shared";
 import { runTask } from "../llm";
 import { branchCheck, companyCheck, unitCheck } from "../llm/prompts";
 import { currentFactsSignature, factsSignature, type Ctx } from "./context";
-import { answeredTopics, cleanQuestions, MAX_QUESTIONS } from "./questions";
+import { answeredTopics, cleanQuestions, MAX_QUESTIONS, questionsForFunction } from "./questions";
 
 const toState = (s: string): NodeState => (s === "applies" || s === "responsible" ? "applies" : s === "needs_info" ? "needs_info" : "not");
 
@@ -158,8 +158,19 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
     for (const f of fns) {
       const r = bc.functions.find((x) => x.functionId === ref.get(f.id));
       const fKey = `f:${f.id}`;
+      const state = r ? toState(r.state) : "unchecked";
       await write(fKey, "function", r
-        ? { aiState: toState(r.state), aiReason: r.reason, confidence: r.confidence, extra: { lead: r.lead, openQuestions: branchQuestions.filter((q) => q.askFunction === f.name) } }
+        ? {
+            aiState: state, aiReason: r.reason, confidence: r.confidence,
+            extra: {
+              lead: r.lead,
+              // a question belongs with a needs_info verdict; the model may name the function by name,
+              // key, id or slug, and all of them attach (services/questions.ts)
+              openQuestions: state === "needs_info"
+                ? questionsForFunction(branchQuestions, { name: f.name, ref: ref.get(f.id)! })
+                : [],
+            },
+          }
         : { aiState: "unchecked", aiReason: "The model returned no verdict for this function." });
       if (eff(fKey) !== "applies") continue;
       const own = new Set(ctx.processesOf(f.key).map((p) => p.id));

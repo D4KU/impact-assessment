@@ -200,6 +200,18 @@ export function slug(s: string): string {
 }
 
 /**
+ * True when two references name the same kind of function. A model may see a function as a display name
+ * ("Regulatory Affairs"), a stable key ("ra"), the id it was given ("ra", or "ra-2" for a second function
+ * of that kind) or a slug ("regulatory-affairs"); all of them are accepted, case-insensitively.
+ */
+export function sameFunction(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  const x = a.trim().toLowerCase(), y = b.trim().toLowerCase();
+  if (!x || !y) return false;
+  return x === y || slug(a) === slug(b) || functionKey(a) === functionKey(b);
+}
+
+/**
  * The people who can act in the prototype. There is no login: the top bar switches between them.
  * A lead sees and does everything. An owner sees what concerns the functions that name them as owner in the
  * organisation data (matched by name), so the names below are those of the illustrative functions document.
