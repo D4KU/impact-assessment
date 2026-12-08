@@ -13,6 +13,9 @@ import { GROUND_RULES, articleBlock, factsBlock, questionRules, regulationFactsB
  * folded onto its topic by services/questions.ts instead. What the mock reads beyond the rendered text is
  * the facts' tags, and those are computed from the statement rendered here (services/org.ts), so a changed
  * answer always changes this prompt too.
+ *
+ * Ordered for provider prefix caching: the article comes last, after the regulation, the company and the
+ * facts. Every article of a run therefore starts with the same prefix and only the article itself differs.
  */
 export const companyCheck: PromptDef<CompanyCheckIn, CompanyCheckResult> = {
   task: "company_check",

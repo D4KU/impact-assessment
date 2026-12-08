@@ -8,10 +8,15 @@ import { GROUND_RULES, articleBlock, factsBlock, questionRules, regulationFactsB
  * Reusable (D55) for the same reason as the company check: the prompt must not change between otherwise
  * identical asks, so it carries no <known_questions> — they grow with every answered question (as S4
  * never has carried them). The topic of a question keeps its wording stable instead (services/questions.ts).
+ *
+ * Ordered for provider prefix caching: the units come before the article. S3 is asked once per article, so
+ * the article never repeats, but the candidate units and their facts do: every article that lands in the
+ * same way sends the same <unit> blocks. Keeping them ahead of the article's own text lets a provider serve
+ * that block from its cache for every such call.
  */
 export const unitCheck: PromptDef<UnitCheckIn, UnitCheckResult> = {
   task: "unit_check",
-  version: "unit-check@6",
+  version: "unit-check@7",
   reuse: true,
   schema: UnitCheckResult,
   system: `You decide which units of a company one article of a regulation concerns. An earlier step has already established that the article concerns the company, and why.
@@ -43,16 +48,16 @@ Company: ${i.company}
 
 ${regulationFactsBlock(i.regulationFacts)}
 
-Result of the company-level check for this article: ${i.companyReason}
-Nature of the article: ${i.nature}
-
-${articleBlock(i.article)}
-
 Units to decide:
 
 ${i.units.map((u) => `<unit id="${u.unitId}" name="${u.name}" kind="${u.kind}">
 ${factsBlock(u.facts)}
 </unit>`).join("\n\n")}
+
+${articleBlock(i.article)}
+
+Result of the company-level check for this article: ${i.companyReason}
+Nature of the article: ${i.nature}
 
 Decide for every unit.`,
 };
