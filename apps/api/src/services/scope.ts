@@ -11,11 +11,7 @@ import { regulationFacts } from "../llm/prompts";
 import { factText, loadContext } from "./context";
 import { assertReady, createFact } from "./org";
 import { answeredTopics, cleanQuestions, MAX_QUESTIONS } from "./questions";
-
-const byPerson = (source: unknown) => {
-  const s = source as { type?: string; editedBy?: string } | null;
-  return s?.type !== "regulation" || !!s.editedBy;
-};
+import { byPerson, diffDerived, scopeOutdated } from "./scope-diff";
 
 export async function deriveRegulationFacts(regulationId: string, by: string) {
   await assertReady();
@@ -39,13 +35,16 @@ export async function deriveRegulationFacts(regulationId: string, by: string) {
   });
 
   const known = new Set(ctx.generalFacts.map((f) => f.id));
-  const wanted = result.facts.map((f) => ({ ...f, statement: f.statement.trim() }))
-    .filter((f, i, all) => all.findIndex((x) => x.statement === f.statement) === i)
-    .filter((f) => !kept.some((k) => k.statement === f.statement));
-  // a statement that comes out the same keeps its row and its id, so verdicts citing it stay valid
-  const gone = derived.filter((d) => !wanted.some((w) => w.statement === d.statement));
-  const fresh = wanted.filter((w) => !derived.some((d) => d.statement === w.statement));
-  if (gone.length) await prisma.fact.deleteMany({ where: { id: { in: gone.map((f) => f.id) } } });
+  // The statements are compared before anything is replaced: one that comes out the same — or only
+  // worded differently — keeps its row and its id, so verdicts citing it stay valid and a reworded
+  // answer does not churn the facts every article check embeds (services/scope-diff.ts).
+  const { gone, fresh } = diffDerived(
+    result.facts,
+    derived.map((f) => ({ id: f.id, statement: f.statement, articleRef: (f.source as { ref?: string } | null)?.ref ?? "" })),
+    kept,
+    ctx.units.map((u) => u.name),
+  );
+  if (gone.length) await prisma.fact.deleteMany({ where: { id: { in: gone } } });
   for (const f of fresh) {
     await createFact({
       unitId: null, regulationId, statement: f.statement, status: "confirmed",
@@ -66,9 +65,8 @@ export async function getScope(regulationId: string) {
   if (!check) return null;
   const [facts, general] = await Promise.all([
     prisma.fact.findMany({ where: { regulationId, status: "confirmed" }, orderBy: { id: "asc" } }),
-    prisma.fact.findMany({ where: { regulationId: null, status: "confirmed" }, select: { id: true, statement: true, source: true, updatedAt: true } }),
+    prisma.fact.findMany({ where: { regulationId: null, status: "confirmed" }, select: { id: true, statement: true, source: true, tags: true, updatedAt: true } }),
   ]);
-  const since = (f: { updatedAt: Date }) => f.updatedAt > check.createdAt;
   const statements = new Map(general.map((f) => [f.id, factText(f)]));
   return {
     regulationId, provider: check.provider, model: check.model, createdBy: check.createdBy, createdAt: check.createdAt,
@@ -80,8 +78,9 @@ export async function getScope(regulationId: string) {
         basedOn: (src?.basedOn ?? []).filter((id) => statements.has(id)).map((id) => ({ id, statement: statements.get(id)! })),
       };
     }),
-    // Company facts were added or changed since, or a person wrote or corrected one of the statements:
-    // the next article run reads the scope and definition articles again first (services/run.ts).
-    outdated: general.some(since) || facts.some((f) => byPerson(f.source) && since(f)),
+    // Out of date when something S1 reads changed: a company fact it can turn into a statement about
+    // scope or a category, or a statement a person wrote or corrected. The next article run derives
+    // the regulation facts again first (services/run.ts); a fact S1 does not read leaves them alone.
+    outdated: scopeOutdated(check.createdAt, general, facts),
   };
 }
