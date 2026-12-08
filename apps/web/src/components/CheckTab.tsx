@@ -207,7 +207,8 @@ export function RunStatus({ menu = true }: { menu?: boolean }) {
   if (!c) return null;
 
   const active = run && (run.status === "running" || run.status === "paused");
-  const pending = c.stale + c.none;
+  // an article can be stale and unchecked at once (an answer waiting for a re-check): count it once
+  const pending = Object.values(status?.articles ?? {}).filter((a) => a.stale || a.letter === "-").length;
   if (active) {
     const pct = run.total ? Math.round((100 * run.done) / run.total) : 0;
     return (
@@ -362,7 +363,7 @@ function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: nu
   const sops = (node.extra?.sops ?? []) as Array<{ id: string; title: string }>;
   // the model lists the processes an article affects; for the others there is no sentence of its own
   const silent = node.layer === "process" && node.ai?.state === "not" && !node.ai.reason ? "Not among the processes the model named for this article." : "";
-  const reason = node.blocked ? "" : overridden ? `${node.human!.by} ${node.human!.state === "applies" ? "included this" : "excluded this"}${node.human!.comment ? `: ${node.human!.comment}` : ". No reason was recorded."}` : node.ai?.reason || silent;
+  const reason = node.blocked ? "" : overridden ? `${node.human!.by} ${node.human!.state === "applies" ? "included this" : "excluded this"}${node.human!.comment ? `: ${node.human!.comment}` : ". No reason was recorded."}` : node.answered ? "The open question is answered. Check this article again to see what the answer changes." : node.ai?.reason || silent;
   // every row can say where its verdict comes from, also one that was never put to the model
   const hasDetail = !!(node.ai || node.human || node.blocked);
 
@@ -376,7 +377,7 @@ function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: nu
         <div className="min-w-0 flex-1">
           <div className={cx(hasDetail && "cursor-pointer")} onClick={() => hasDetail && setDetail((d) => !d)} title={hasDetail && !detail ? "Click for the reasoning and its facts" : undefined}>
             <div className="flex items-center gap-x-2">
-              <span className={cx("truncate", top ? "text-[14.5px] font-medium" : "text-[13px]", greyed && !top && "text-ink-3")}>{top ? (HEADLINE[node.effective] ?? HEADLINE.unchecked)(node.label) : node.label}</span>
+              <span className={cx("truncate", top ? "text-[14.5px] font-medium" : "text-[13px]", greyed && !top && "text-ink-3")}>{top ? (node.answered ? `Answered for ${node.label}: waiting for a re-check` : (HEADLINE[node.effective] ?? HEADLINE.unchecked)(node.label)) : node.label}</span>
               {node.sublabel && node.layer !== "company" && <span className="shrink-0 text-[11.5px] text-ink-3">{node.sublabel}</span>}
               {node.layer === "function" && node.extra?.lead && live && <span className="shrink-0 text-[11.5px] text-ink-2">· leads</span>}
               {node.layer === "process" && live && sops.length > 0 && <span className="shrink-0 text-[11.5px] text-ink-2" title={sops.map((s) => `${s.id} ${s.title}`).join("\n")}>→ {sops.length} SOP{sops.length > 1 ? "s" : ""}</span>}
@@ -406,7 +407,7 @@ function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: nu
               <div className="text-ink-3">
                 {node.ai && node.ai.state !== "unchecked"
                   ? node.ai.by === "rule" ? "Follows from the company-level verdict; no model call."
-                    : `Model verdict: ${WORD[node.ai.state]}${node.ai.confidence ? ` · confidence ${node.ai.confidence}` : ""}${node.facts.length || BASIS[node.layer] ? "" : " · no fact cited"}`
+                    : `Model verdict${node.answered ? " before the answer" : ""}: ${WORD[node.ai.state]}${node.ai.confidence ? ` · confidence ${node.ai.confidence}` : ""}${node.facts.length || BASIS[node.layer] ? "" : " · no fact cited"}`
                   : "Not checked by the model."}
                 {node.human && !overridden && ` Confirmed by ${node.human.by}.`}
               </div>

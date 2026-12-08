@@ -118,6 +118,41 @@ describe("function-layer needs info", () => {
   });
 });
 
+describe("company and unit needs info once every question is answered", () => {
+  const asked = { question, topic: "device-class", askFunction: "Regulatory Affairs" };
+
+  it("takes a unit out of needs info at once and marks it as waiting for a re-check", () => {
+    const answered = new Set([questionKey(asked, "u1")]);
+    const tree = buildTree(context(answered), [companyOk, verdict("u:u1", { openQuestions: [asked] })]);
+    const unit = tree.children[0]!;
+    expect(unit.effective).toBe("unchecked");
+    expect(unit.answered).toBe(true);
+    expect(unit.ai?.state).toBe("needs_info"); // the stored model verdict is untouched
+    expect(letterOf(tree)).toBe("-");
+  });
+
+  it("stays needs info while a question is open", () => {
+    const tree = buildTree(context(new Set()), [companyOk, verdict("u:u1", { openQuestions: [asked] })]);
+    expect(tree.children[0]!.effective).toBe("needs_info");
+    expect(tree.children[0]!.answered).toBe(false);
+    expect(letterOf(tree)).toBe("?");
+  });
+
+  it("does the same for the company row", () => {
+    const tree = buildTree(context(new Set([questionKey(asked, null)])), [verdict("company", { openQuestions: [asked] })]);
+    expect(tree.effective).toBe("unchecked");
+    expect(tree.answered).toBe(true);
+    expect(letterOf(tree)).toBe("-");
+  });
+
+  it("keeps the keepAnsweredQuestions view (history, export) as the model gave it", () => {
+    const answered = new Set([questionKey(asked, "u1")]);
+    const tree = buildTree(context(answered), [companyOk, verdict("u:u1", { openQuestions: [asked] })], { keepAnsweredQuestions: true });
+    expect(tree.children[0]!.effective).toBe("needs_info");
+    expect(tree.children[0]!.answered).toBe(false);
+  });
+});
+
 describe("TOC letters", () => {
   const unitApplies = verdict("u:u1", {}, "applies");
   const clara: Actor = {

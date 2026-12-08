@@ -42,6 +42,8 @@ export type TreeNode = {
   ai: { state: NodeState; by: string; reason: string; confidence: string | null } | null;
   human: { state: NodeState; by: string; at: string; comment: string } | null;
   effective: NodeState; blocked: boolean; facts: FactRef[]; extra: any; stale: boolean; canCheckBranch: boolean;
+  /** the model asked for information, every question has been answered since, and the verdict waits for a re-check */
+  answered: boolean;
   /** the person looking may decide on this row */
   canEdit: boolean;
   children: TreeNode[];

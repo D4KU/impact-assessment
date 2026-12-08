@@ -19,6 +19,8 @@ export type TreeNode = {
   stale: boolean;
   /** applies, but nothing below it has been checked yet */
   canCheckBranch: boolean;
+  /** the model asked for information, every question has been answered since, and the verdict waits for a re-check */
+  answered: boolean;
   /** the person looking at the tree may decide on this row (set per viewer in services/access.ts) */
   canEdit: boolean;
   children: TreeNode[];
@@ -32,6 +34,7 @@ export function buildTree(ctx: Ctx, rows: NodeVerdict[], opts: { keepAnsweredQue
   const make = (key: string, layer: TreeNode["layer"], label: string, sublabel: string, parentOk: boolean, extra: any = {}, unitId: string | null = null): TreeNode => {
     const r = byKey.get(key);
     let effective = ((r?.humanState ?? r?.aiState) as NodeState) ?? "unchecked";
+    let answered = false;
     const merged = { ...((r?.extra as any) ?? {}), ...extra };
     // A question that has been answered is no longer open, even before the article is re-checked.
     // The stored model answer keeps its question list; the answer fact decides what the reader sees.
@@ -43,7 +46,15 @@ export function buildTree(ctx: Ctx, rows: NodeVerdict[], opts: { keepAnsweredQue
       // S4 is given no facts, so a function-level "needs_info" only exists to carry its question. Once every
       // question is answered there is nothing left to wait for: the function is responsible. This keeps the
       // row out of "needs info" until the article is re-checked, without changing the stored model verdict.
-      if (layer === "function" && effective === "needs_info" && stored.length > 0 && open.length === 0) effective = "applies";
+      if (effective === "needs_info" && stored.length > 0 && open.length === 0) {
+        if (layer === "function") effective = "applies";
+        else {
+          // At the company and unit layers the answer is a fact the verdict rests on, so what the model would now say is unknown
+          // until the article is checked again. "Needs information" is no longer true, though: the row waits for a re-check.
+          effective = "unchecked";
+          answered = true;
+        }
+      }
     }
     return {
       key, layer, label, sublabel,
@@ -52,7 +63,7 @@ export function buildTree(ctx: Ctx, rows: NodeVerdict[], opts: { keepAnsweredQue
       effective, blocked: !parentOk,
       facts: (r?.citedFactIds ?? []).filter((id) => statements.has(id)).map((id) => ({ id, statement: statements.get(id)! })),
       extra: merged,
-      stale: r?.stale ?? false, canCheckBranch: false, canEdit: true, children: [],
+      stale: r?.stale ?? false, canCheckBranch: false, answered, canEdit: true, children: [],
     };
   };
 
@@ -96,16 +107,18 @@ export function letterOf(tree: TreeNode): Letter {
   if (tree.effective === "unchecked") return "-";
   if (tree.effective === "needs_info") return "?";
   if (tree.effective !== "applies") return "NA";
-  let applies = false, needs = false, unknown = false;
+  let applies = false, needs = false, unknown = false, waiting = false;
   walk(tree, (n) => {
     if (n === tree || n.blocked || n.effective === "not") return;
     if (n.effective === "needs_info") needs = true;
     else if (n.effective === "applies") applies = true;
-    else if (n.effective === "unchecked") unknown = true;
+    else if (n.effective === "unchecked") { if (n.answered) waiting = true; else unknown = true; }
   });
   if (needs) return "?";
   if (applies) return "A";
   if (unknown) return "?";
+  // a unit whose question was answered and that is not checked again yet: nothing stands for the article, and it is not asking for anything
+  if (waiting) return "-";
   return "NA";
 }
 
@@ -134,6 +147,7 @@ export function letterForOwner(tree: TreeNode, actor: Actor): Letter {
   const mine = ownRows(actor, tree);
   if (tree.effective === "needs_info") return "?";
   if (tree.children.some((u) => actor.unitIds.has(u.key.slice(2)) && !u.blocked && u.effective === "needs_info")) return "?";
+  if (tree.children.some((u) => actor.unitIds.has(u.key.slice(2)) && !u.blocked && u.answered)) return "-";
   if (mine.some((f) => !f.blocked && f.effective === "needs_info")) return "?";
   if (mine.some((f) => !f.blocked && f.effective === "applies")) return "A";
   if (mine.some((f) => !f.blocked && f.effective === "unchecked")) return "?";
