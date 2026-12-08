@@ -96,6 +96,8 @@ RUN_CONCURRENCY=4
 
 A full check is about 277 calls and roughly 0.6M input tokens, so one run on Gemini 3.1 Flash-Lite costs around 25 cents; OpenRouter at `https://openrouter.ai/api/v1` with `deepseek/deepseek-v4.1-flash-1017` is about a tenth of that. Set `LLM_REASONING_EFFORT=minimal` on Gemini Flash-Lite: thinking tokens are billed as output. `LLM_JSON_MODE` says how the expected JSON schema is sent (`json_schema` by default; `json_object` or `none` for a provider that refuses it, with the provider falling back on its own). `LLM_MAX_TOKENS` (4096) and `LLM_TIMEOUT_MS` (120000) bound one call. The chip in the top bar names the endpoint from its host (`gemini`, `openrouter`, `local`, ...). Run `pnpm llm:check` first: it makes one tiny call, so a wrong key or model name costs one request instead of 277.
 
+**Batch a background run.** Set `LLM_BATCH=1` to use the provider's asynchronous batch endpoint (OpenAI's Batch API, and endpoints that implement the same `/files` and `/batches` calls). Prompts a running check sends at the same time are collected for `LLM_BATCH_WINDOW_MS` (500 ms) and submitted as one batch; results are applied between waves. A single prompt is never batched, so clicking re-check on one article stays interactive. `LLM_BATCH_CONCURRENCY` (32) sets how many articles are in flight, and therefore how many prompts share a batch; without batching the run still uses `RUN_CONCURRENCY`. Polling is every `LLM_BATCH_POLL_MS` (3 s), and one batch may take up to `LLM_BATCH_TIMEOUT_MS` (24 h). Batching lowers the price where the provider charges less for batch requests; it does not reduce tokens, and the live progress in the table of contents pauses until each wave returns. If the endpoint refuses the batch API, the run logs one warning and falls back to individual calls.
+
 **Ollama** is already registered. It has not been run yet, so expect prompt work on first contact. Install Ollama on the host (it needs the GPU, so it does not run in Docker), pull a model, then set in `.env`:
 
 ```
@@ -111,6 +113,8 @@ LLM_MODEL_BRANCH_CHECK=<name of a smaller model>
 ```
 
 The steps are `STRUCTURE_EXTRACTION`, `ORG_EXTRACTION`, `REGULATION_FACTS`, `COMPANY_CHECK`, `UNIT_CHECK`, `BRANCH_CHECK`, `HANDOFF_SCOPE` and `NOTIFICATION`. The mock ignores these settings.
+
+**Unit explanations in S4.** The function and process check names the unit in its prompt, so every unit gets its own answer and each function's row in the check tree explains the verdict for that unit. This costs one call per unit and article instead of sharing an answer between units with the same functions. Set `LLM_BRANCH_CHECK_UNIT_AGNOSTIC=1` to re-enable the shared, unit-agnostic prompt: the unit is left out, and units with the same functions reuse one stored answer. Scope and definition articles are decided by a rule for every function but the one that tracks regulations (and any a reviewer forced), so those rows cost no model call.
 
 Restart the API (`docker compose up -d` or `pnpm dev`). Containers reach Ollama at `host.docker.internal:11434`; on Linux, start Ollama with `OLLAMA_HOST=0.0.0.0`.
 
@@ -138,8 +142,8 @@ docs              design spec and source material
 
 - No model has run; verdicts are heuristics. They show the workflow, not a legal assessment.
 - Upload takes text and Markdown, not PDF or Word.
-- No login. The user chosen in the top bar decides what is shown and allowed (David sees everything; Anita Rao, Juan Ortega and Peter Novak see only their own function), but anyone can pick any user, so this is a view, not security.
+- No login. The user chosen in the top bar decides what is shown and allowed (David sees everything; Clara Fischer and Victor Maas see only their own function; Sanne de Vries sees every function of IGT Systems), but anyone can pick any user, so this is a view, not security.
 - The app sends no messages. It drafts the message to a function owner; you copy it into your own mail.
-- Functions and processes are decided once per article and set of functions, and the answer is reused for every unit that is organised the same way and on every re-check. It is asked again only when the prompt version or the model changes.
+- Functions and processes are decided once per article and unit, so a function's explanation belongs to that unit. With `LLM_BRANCH_CHECK_UNIT_AGNOSTIC=1` the check is unit-agnostic again: the answer is decided once per article and set of functions and reused for every unit organised the same way. In either mode a stored answer is reused on every re-check and asked again only when the prompt version or the model changes.
 - Automated tests cover the mock provider, the keyword and role logic and the shared helpers (unit tests), and the whole pipeline on the mock (smoke test). Nothing tests the UI, and nothing has tested a real model.
 - Whether an article's addressee matches the company is decided by the model from the stated facts, no longer by a code rule. With the mock this is exact; with a small local model it is the step most likely to need prompt work.
