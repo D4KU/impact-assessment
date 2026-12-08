@@ -39,7 +39,7 @@ api.get("/meta", h(async () => {
 }));
 
 // ------------------------------------------------------------ regulations
-api.get("/me", h(async (req) => { const a = await actorOf(req); return { id: a.id, name: a.name, title: a.title, lead: a.lead, functions: a.functions }; }));
+api.get("/me", h(async (req) => { const a = await actorOf(req); return { id: a.id, name: a.name, title: a.title, lead: a.lead, unitName: a.unitName, functions: a.functions }; }));
 
 api.get("/regulations", h(async () => {
   const regs = await prisma.regulation.findMany({ orderBy: { order: "asc" } });
@@ -145,7 +145,7 @@ api.post("/nodes/:id/verdicts", h(async (req) => {
 }));
 api.post("/nodes/:id/check", h(async (req) => {
   const a = await actorOf(req);
-  // the whole article is for the lead; an owner may have the model look at their own function again
+  // the whole article is for the lead; an owner may have the model look at their own function or unit again
   if (req.body.key) requireRow(a, String(req.body.key)); else requireLead(a, "re-check an article");
   return review.checkArticle(req.params.id, req.body.key, a);
 }));
@@ -161,7 +161,7 @@ api.post("/regulations/:id/questions/answer", h(async (req) => {
   const open = (await review.openQuestions(req.params.id)).find((q) => q.question === question && q.unitId === unitId);
   // an owner answers what was asked of their function, nothing else
   if (!a.lead && !(await review.openQuestions(req.params.id, a)).some((q) => q.question === question && q.unitId === unitId))
-    throw new org.HttpError(403, `${a.name} can only answer questions addressed to their function.`);
+    throw new org.HttpError(403, `${a.name} can only answer questions addressed to their function or unit.`);
   return review.answerQuestion({ question, topic: open?.topic ?? null, answer: String(req.body.answer ?? ""), unitId, by: a.name });
 }));
 

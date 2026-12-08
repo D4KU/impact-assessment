@@ -213,12 +213,13 @@ export function sameFunction(a: string | null | undefined, b: string | null | un
 
 /**
  * The people who can act in the prototype. There is no login: the top bar switches between them.
- * A lead sees and does everything. An owner sees what concerns the functions that name them as owner in the
- * organisation data (matched by name), so the names below are those of the illustrative functions document.
+ * A lead sees and does everything. A function owner sees what concerns the functions that name them as owner in the
+ * organisation data (matched by name), so those names are those of the illustrative functions document. A unit owner
+ * sees every function of one business unit, named by `unit`, and does not need to appear in that document.
  */
 export const PERSONAS = [
   { id: "david", name: "David", role: "lead", title: "RA lead, owns the assessment" },
   { id: "clara", name: "Clara Fischer", role: "owner", title: "Function owner, Regulatory Affairs (IGT Systems)" },
   { id: "victor", name: "Victor Maas", role: "owner", title: "Function owner, Legal (Group functions)" },
-  { id: "rafael", name: "Rafael Souza", role: "owner", title: "Function owner, Quality (IGT Systems)" },
+  { id: "sanne", name: "Sanne de Vries", role: "unit", title: "Business unit owner, IGT Systems", unit: "Image Guided Therapy Systems" },
 ] as const;

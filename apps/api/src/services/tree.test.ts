@@ -128,6 +128,7 @@ describe("TOC letters", () => {
     ],
     functionIds: new Set(["ra", "quality"]),
     unitIds: new Set(["u1"]),
+    unitName: null,
   };
 
   it("shows ? over A when any non-blocked row needs information", () => {

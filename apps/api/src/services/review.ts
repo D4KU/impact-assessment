@@ -16,7 +16,7 @@ async function nodeOr404(regNodeId: string) {
   return node;
 }
 
-const LEAD: Actor = { id: "", name: "", title: "", lead: true, functions: [], functionIds: new Set(), unitIds: new Set() };
+const LEAD: Actor = { id: "", name: "", title: "", lead: true, functions: [], functionIds: new Set(), unitIds: new Set(), unitName: null };
 
 /** The check of one article as the given person may see it (everything, without a person). */
 export async function getArticleTree(regNodeId: string, actor: Actor = LEAD) {

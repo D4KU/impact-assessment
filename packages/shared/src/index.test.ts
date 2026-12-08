@@ -74,4 +74,10 @@ describe("PERSONAS", () => {
     expect(PERSONAS.filter((p) => p.role === "lead")).toHaveLength(1);
     expect(new Set(PERSONAS.map((p) => p.id)).size).toBe(PERSONAS.length);
   });
+
+  it("has one unit owner for IGT Systems", () => {
+    const unitOwners = PERSONAS.filter((p) => p.role === "unit");
+    expect(unitOwners).toHaveLength(1);
+    expect(unitOwners[0]!.unit).toBe("Image Guided Therapy Systems");
+  });
 });

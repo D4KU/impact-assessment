@@ -57,9 +57,11 @@ export function App() {
         <section style={showReader ? { width: rightW } : undefined} className={cx("flex min-w-0 flex-col", showReader ? "max-w-[75vw] shrink-0" : "flex-1")}>
           {owner && (
             <div className="border-b border-line bg-lav-soft px-4 py-1.5 text-[12.5px]">
-              {me.functions.length
-                ? <>You see what concerns {me.functions.map((f) => `${f.name}, ${f.unitName}`).join(" and ")}. Other units and functions are hidden, and the counts on the left are yours.</>
-                : <>No function in the organisation names {me.name} as its owner, so there is nothing to show.</>}
+              {me.unitName
+                ? <>You see every function of {me.unitName}. Other units are hidden, and the counts on the left are yours.</>
+                : me.functions.length
+                  ? <>You see what concerns {me.functions.map((f) => `${f.name}, ${f.unitName}`).join(" and ")}. Other units and functions are hidden, and the counts on the left are yours.</>
+                  : <>No function in the organisation names {me.name} as its owner, so there is nothing to show.</>}
             </div>
           )}
           <div className="scroll min-h-0 flex-1">

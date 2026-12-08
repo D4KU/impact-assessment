@@ -23,8 +23,8 @@ export type Org = {
 };
 
 export type FactRef = { id: string; statement: string };
-/** The acting person. A lead sees and does everything; an owner sees what concerns their functions. */
-export type Me = { id: string; name: string; title: string; lead: boolean; functions: Array<{ id: string; name: string; unitId: string; unitName: string }> };
+/** The acting person. A lead sees and does everything; an owner sees what concerns their functions or, for a unit owner, every function of one business unit. */
+export type Me = { id: string; name: string; title: string; lead: boolean; unitName: string | null; functions: Array<{ id: string; name: string; unitId: string; unitName: string }> };
 /** How the company falls under one regulation: facts tagged with that regulation. */
 export type RegulationFact = { id: string; statement: string; articleRef: string; by: string | null; basedOn: FactRef[] };
 export type Scope = { none?: true; regulationId: string; provider: string; model: string; createdBy: string; createdAt: string; outdated: boolean; facts: RegulationFact[] };
@@ -64,7 +64,7 @@ export type Handoff = {
   sopCount: number; openQuestions: number;
 };
 export type Meta = {
-  provider: string; model: string; personas: Array<{ id: string; name: string; role: "lead" | "owner"; title: string }>;
+  provider: string; model: string; personas: Array<{ id: string; name: string; role: "lead" | "owner" | "unit"; title: string; unit?: string }>;
   prompts: Array<{ task: string; version: string; system: string; model: string }>;
 };
 export type LlmCall = { id: string; task: string; provider: string; model: string; promptVersion: string; regNodeId: string | null; system?: string; prompt?: string; output?: unknown; ok: boolean; ms: number; createdAt: string };
