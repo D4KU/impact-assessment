@@ -10,13 +10,13 @@
  */
 import type { Request } from "express";
 import { prisma } from "@hlia/db";
-import { PERSONAS } from "@hlia/shared";
+import { PERSONAS, functionKey } from "@hlia/shared";
 import { HttpError } from "./org";
 import type { TreeNode } from "./tree";
 
 export type Actor = {
   id: string; name: string; title: string; lead: boolean;
-  functions: Array<{ id: string; name: string; unitId: string; unitName: string }>;
+  functions: Array<{ id: string; name: string; unitId: string; unitName: string; group: boolean }>;
   functionIds: Set<string>; unitIds: Set<string>;
 };
 
@@ -27,7 +27,10 @@ export async function actorOf(req: Request): Promise<Actor> {
   if (p.role === "lead") return { id: p.id, name: p.name, title: p.title, lead: true, functions: [], functionIds: new Set(), unitIds: new Set() };
   const fns = await prisma.orgFunction.findMany({ where: { ownerName: p.name, status: "confirmed" }, orderBy: { order: "asc" } });
   const units = await prisma.orgUnit.findMany({ where: { id: { in: fns.map((f) => f.unitId) } } });
-  const functions = fns.map((f) => ({ id: f.id, name: f.name, unitId: f.unitId, unitName: units.find((u) => u.id === f.unitId)?.name ?? f.unitId }));
+  const functions = fns.map((f) => {
+    const u = units.find((x) => x.id === f.unitId);
+    return { id: f.id, name: f.name, unitId: f.unitId, unitName: u?.name ?? f.unitId, group: u?.kind === "group" };
+  });
   return { id: p.id, name: p.name, title: p.title, lead: false, functions, functionIds: new Set(fns.map((f) => f.id)), unitIds: new Set(fns.map((f) => f.unitId)) };
 }
 
@@ -61,9 +64,18 @@ export function ownRows(a: Actor, tree: TreeNode): TreeNode[] {
   return tree.children.flatMap((u) => u.children).filter((f) => a.functionIds.has(f.key.slice(2)));
 }
 
-/** A question is addressed to an owner when it names their function and concerns their unit or the whole company. */
+/**
+ * A question is addressed to an owner when it names their kind of function ("Legal Department" = "Legal") and concerns
+ * their unit or the whole company. A group function (Legal, Privacy, ...) serves every unit, so its owner also gets
+ * the questions about any unit that name that kind of function.
+ */
 export function addressedTo(a: Actor, q: { askFunction: string | null; unitId: string | null }) {
   if (a.lead) return true;
   if (!q.askFunction) return false;
-  return a.functions.some((f) => f.name.toLowerCase() === q.askFunction!.toLowerCase() && (q.unitId === null || q.unitId === f.unitId));
+  const ask = q.askFunction.toLowerCase();
+  const askKey = functionKey(q.askFunction);
+  return a.functions.some((f) => {
+    const sameFunction = f.name.toLowerCase() === ask || functionKey(f.name) === askKey;
+    return sameFunction && (q.unitId === null || f.group || q.unitId === f.unitId);
+  });
 }

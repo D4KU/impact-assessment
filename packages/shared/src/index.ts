@@ -206,7 +206,7 @@ export function slug(s: string): string {
  */
 export const PERSONAS = [
   { id: "david", name: "David", role: "lead", title: "RA lead, owns the assessment" },
-  { id: "anita", name: "Anita Rao", role: "owner", title: "Function owner, R&D" },
-  { id: "juan", name: "Juan Ortega", role: "owner", title: "Function owner, Quality" },
-  { id: "peter", name: "Peter Novak", role: "owner", title: "Function owner, Regulatory Affairs" },
+  { id: "clara", name: "Clara Fischer", role: "owner", title: "Function owner, Regulatory Affairs (IGT Systems)" },
+  { id: "victor", name: "Victor Maas", role: "owner", title: "Function owner, Legal (Group functions)" },
+  { id: "rafael", name: "Rafael Souza", role: "owner", title: "Function owner, Quality (IGT Systems)" },
 ] as const;
