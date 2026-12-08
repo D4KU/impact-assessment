@@ -118,7 +118,7 @@ Restart the API (`docker compose up -d` or `pnpm dev`). Containers reach Ollama 
 
 ## Where the content comes from
 
-Regulation text comes from EUR-Lex. Functions, processes and SOPs are an own, invented catalogue. Spec section 8 has the details.
+Regulation text comes from EUR-Lex. Functions, processes and SOPs are an own, invented catalogue. Spec section 7 has the details.
 
 ## Layout
 
