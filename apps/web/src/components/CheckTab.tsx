@@ -431,7 +431,7 @@ function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: nu
             </form>
           )}
           {node.canCheckBranch && node.canEdit && (
-            <div className="mt-1"><Button size="sm" variant="primary" busy={branch.isPending} onClick={() => branch.mutate()}><Play size={12} /> Check this branch</Button><span className="ml-2 text-[11.5px] text-ink-3">Nothing below has been checked yet.</span></div>
+            <div className="mt-1"><Button size="sm" variant="primary" busy={branch.isPending} onClick={() => branch.mutate()}><Play size={12} /> Check this branch</Button><span className="ml-2 text-[11.5px] text-ink-3">Runs the model for the rows below this one.</span></div>
           )}
           <ErrorNote error={set.error ?? branch.error} />
         </div>

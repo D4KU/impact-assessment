@@ -67,9 +67,11 @@ export function requireRow(a: Actor, key: string) {
 /** The tree as this person sees it: an owner gets the company row, their unit and their functions with their processes. */
 export function viewOf(a: Actor, tree: TreeNode): TreeNode {
   const mark = (n: TreeNode): TreeNode => ({ ...n, canEdit: mayDecide(a, n.key), children: n.children.map(mark) });
-  if (a.lead) return mark(tree);
+  // A unit that applies can have its branch run again: the owner of that unit may do it, and so may the lead.
+  const checkable = (u: TreeNode) => u.effective === "applies" && !u.blocked;
+  if (a.lead) return mark({ ...tree, children: tree.children.map((u) => ({ ...u, canCheckBranch: checkable(u) })) });
   const units = tree.children.filter((u) => a.unitIds.has(u.key.slice(2)))
-    .map((u) => ({ ...u, canCheckBranch: a.unitName !== null, children: u.children.filter((f) => a.functionIds.has(f.key.slice(2))) }));
+    .map((u) => ({ ...u, canCheckBranch: a.unitName !== null && checkable(u), children: u.children.filter((f) => a.functionIds.has(f.key.slice(2))) }));
   return mark({ ...tree, canCheckBranch: false, children: units });
 }
 
