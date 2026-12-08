@@ -138,12 +138,15 @@ data/demo-docs    four illustrative internal documents (marked as such)
 docs              design spec and source material
 ```
 
-## Known limits
+## Further ideas
 
-- No model has run; verdicts are heuristics. They show the workflow, not a legal assessment.
-- Upload takes text and Markdown, not PDF or Word.
-- No login. The user chosen in the top bar decides what is shown and allowed (David sees everything; Clara Fischer and Victor Maas see only their own function; Sanne de Vries sees every function of IGT Systems), but anyone can pick any user, so this is a view, not security.
-- The app sends no messages. It drafts the message to a function owner; you copy it into your own mail.
-- Functions and processes are decided once per article and unit, so a function's explanation belongs to that unit. With `LLM_BRANCH_CHECK_UNIT_AGNOSTIC=1` the check is unit-agnostic again: the answer is decided once per article and set of functions and reused for every unit organised the same way. In either mode a stored answer is reused on every re-check and asked again only when the prompt version or the model changes.
-- Automated tests cover the mock provider, the keyword and role logic and the shared helpers (unit tests), and the whole pipeline on the mock (smoke test). Nothing tests the UI, and nothing has tested a real model.
-- Whether an article's addressee matches the company is decided by the model from the stated facts, no longer by a code rule. With the mock this is exact; with a small local model it is the step most likely to need prompt work.
+* Users can manually attach open questions
+* Full audit history with versioning
+* Highlighting of relevant sections of an article
+* Jump from fact to source in document
+* Handle "any / all units" facts: instead of asking at company level, open question to each unit
+* Graph from regulation cross-references
+* Isolate company-agnostic regulation facts (e.g. nature of each article)
+* Support PDF or Word upload
+* Users not just views
+* Send messages in-app
