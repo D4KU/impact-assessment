@@ -6,6 +6,7 @@ import { env } from "../env";
 import { runTask } from "../llm";
 import { orgExtraction, structureExtraction } from "../llm/prompts";
 import { tagFact } from "../llm/providers/mock-knowledge";
+import { isAnswerDocument, parseAnswerDocument } from "./answers-import";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -166,9 +167,65 @@ async function unitLookup() {
   return { units, map };
 }
 
+/**
+ * S0 for the export of answered questions (services/answers-import.ts): no model, so nothing is reworded, filed under
+ * another unit or dropped. Each bullet becomes a fact of the same kind a typed answer is, with its question in the source,
+ * so the questions count as answered. It stays a proposal until a person accepts it, like everything a document adds.
+ * All or nothing: a line that cannot be placed, or that contradicts an answer already given, stops the import
+ * before anything is written.
+ */
+async function importAnswers(name: string, text: string, by: string) {
+  const { items, problems } = parseAnswerDocument(text);
+  if (!items.length && !problems.length) problems.push(`No answers found. Each one is a bullet like "- Question? Answer: Yes." under a "## Unit" heading.`);
+
+  const { map } = await unitLookup();
+  const company = await prisma.orgUnit.findFirst({ where: { kind: "company" } });
+  const companyNames = new Set("company level|company".split("|").concat(company ? [company.name.toLowerCase()] : []));
+
+  /** an answer already given, by unit and question */
+  const given = new Map<string, string>();
+  for (const f of await prisma.fact.findMany()) {
+    const src = f.source as { type?: string; question?: string } | null;
+    if (src?.type === "answer" && src.question) given.set(`${f.unitId ?? ""}|${src.question}`, f.statement);
+  }
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+  const toAdd: Array<{ unitId: string | null; question: string; answer: string }> = [];
+  let duplicates = 0;
+  for (const item of items) {
+    const key = item.section.toLowerCase();
+    const unitId = companyNames.has(key) ? null : map.get(key);
+    if (unitId === undefined) {
+      problems.push(`Line ${item.line}: "${item.section}" is neither the company level nor a unit of this organisation.`);
+      continue;
+    }
+    const id = `${unitId ?? ""}|${item.question}`;
+    const before = given.get(id);
+    if (before === undefined) {
+      given.set(id, item.answer);
+      toAdd.push({ unitId, question: item.question, answer: item.answer });
+    } else if (same(before, item.answer)) duplicates++;
+    else problems.push(`Line ${item.line}: "${item.question.slice(0, 60)}..." is already answered "${before}" for this unit, and this document says "${item.answer}". Settle that in the Organisation tab first.`);
+  }
+  if (problems.length) {
+    const shown = problems.slice(0, 5).join(" ");
+    throw new HttpError(400, `Nothing was imported. ${shown}${problems.length > 5 ? ` (and ${problems.length - 5} more)` : ""}`);
+  }
+
+  const doc = await prisma.document.create({ data: { name, text, uploadedBy: by } });
+  for (const a of toAdd) {
+    await createFact({
+      unitId: a.unitId, statement: a.answer, status: "proposed",
+      source: { type: "answer", question: a.question, by, at: new Date().toISOString(), documentId: doc.id, ref: name },
+    });
+  }
+  return { documentId: doc.id, added: { productLines: 0, functions: 0, processes: 0, sops: 0, facts: toAdd.length }, duplicates };
+}
+
 /** S0: extract proposals from a document. Nothing proposed is used by a check until a person accepts it. */
 export async function ingestDocument(name: string, text: string, by: string) {
   if (!(await prisma.orgUnit.count())) throw new HttpError(409, "Load the company structure first.");
+  if (isAnswerDocument(text)) return importAnswers(name, text, by);
   const doc = await prisma.document.create({ data: { name, text, uploadedBy: by } });
   const { units, map } = await unitLookup();
   const knownUnits = [...new Set([...units.map((u) => u.name), ...[...map.keys()]])];
