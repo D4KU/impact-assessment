@@ -44,7 +44,7 @@ export function HandoffTab() {
       </div>
       {(h.counts.verified < h.counts.total || h.openQuestions > 0 || h.counts.unchecked > 0) && (
         <div className="mb-3 rounded-[6px] border border-warn/30 bg-warn-soft px-2.5 py-1.5 text-[12.5px] text-warn">
-          Not final: {h.counts.verified} of {h.counts.total} articles verified by a person{h.counts.unchecked ? `, ${h.counts.unchecked} not checked` : ""}{h.openQuestions ? `, ${h.openQuestions} open questions` : ""}. The export says so on every row.
+          Not final: {h.counts.verified} of {h.counts.total} articles verified by a person{h.counts.unchecked ? `, ${h.counts.unchecked} not checked` : ""}{h.openQuestions ? `, ${h.openQuestions} open questions` : ""}.
         </div>
       )}
       <div className="pb-3">

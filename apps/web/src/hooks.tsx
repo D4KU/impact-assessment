@@ -8,6 +8,8 @@ type AppState = {
   regId: string; setRegId: (id: string) => void;
   nodeId: string | null; setNodeId: (id: string | null) => void;
   tab: Tab; setTab: (t: Tab) => void;
+  /** whether the article text is shown; starts closed, as nothing is picked yet */
+  readerOpen: boolean; setReaderOpen: (open: boolean) => void;
   /** opens an article in the reader and in the Check tab */
   openArticle: (id: string) => void;
   /** regulation whose facts the Organisation tab should scroll to; set by the pointer line in the Check tab */
@@ -22,15 +24,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [regId, setReg] = useState("eu-ai-act");
   const [nodeId, setNodeId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("org");
+  const [readerOpen, setReaderOpen] = useState(false);
   const setRegId = (id: string) => { setReg(id); setNodeId(null); };
   const [orgFocus, setOrgFocus] = useState<string | null>(null);
   const [userId, setUid] = useState(getUser());
   const qc = useQueryClient();
   // what a person may see differs, so everything is fetched again for the new person
   const setUserId = (id: string) => { setUser(id); setUid(id); void qc.invalidateQueries(); };
-  const openArticle = (id: string) => { setNodeId(id); setTab("check"); };
+  const openArticle = (id: string) => { setNodeId(id); setTab("check"); setReaderOpen(true); };
   const showRegulationFacts = () => { setOrgFocus(regId); setTab("org"); };
-  return <Ctx.Provider value={{ regId, setRegId, nodeId, setNodeId, tab, setTab, openArticle, orgFocus, setOrgFocus, showRegulationFacts, userId, setUserId }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ regId, setRegId, nodeId, setNodeId, tab, setTab, readerOpen, setReaderOpen, openArticle, orgFocus, setOrgFocus, showRegulationFacts, userId, setUserId }}>{children}</Ctx.Provider>;
 }
 export const useApp = () => useContext(Ctx)!;
 

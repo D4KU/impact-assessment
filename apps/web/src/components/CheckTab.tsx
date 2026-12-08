@@ -362,7 +362,7 @@ function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: nu
   const sops = (node.extra?.sops ?? []) as Array<{ id: string; title: string }>;
   // the model lists the processes an article affects; for the others there is no sentence of its own
   const silent = node.layer === "process" && node.ai?.state === "not" && !node.ai.reason ? "Not among the processes the model named for this article." : "";
-  const reason = node.blocked ? "" : overridden ? `${node.human!.by} ${node.human!.state === "applies" ? "brought this back" : "excluded this"}${node.human!.comment ? `: ${node.human!.comment}` : ". No reason was recorded."}` : node.ai?.reason || silent;
+  const reason = node.blocked ? "" : overridden ? `${node.human!.by} ${node.human!.state === "applies" ? "included this" : "excluded this"}${node.human!.comment ? `: ${node.human!.comment}` : ". No reason was recorded."}` : node.ai?.reason || silent;
   // every row can say where its verdict comes from, also one that was never put to the model
   const hasDetail = !!(node.ai || node.human || node.blocked);
 
@@ -425,7 +425,7 @@ function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: nu
               </div>
               <div className="mt-1.5 flex gap-1.5">
                 <input autoFocus value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Short reason" className="h-7 min-w-0 flex-1 rounded-[6px] border border-line px-2 text-[12.5px] outline-none focus:border-ink" />
-                <Button size="sm" variant="primary" busy={set.isPending} disabled={why.trim().length < 3}>{asking === "applies" ? "Bring back" : "Exclude"}</Button>
+                <Button size="sm" variant="primary" busy={set.isPending} disabled={why.trim().length < 3}>{asking === "applies" ? "Include" : "Exclude"}</Button>
                 <Button size="sm" variant="ghost" type="button" onClick={() => setAsking(null)}>Cancel</Button>
               </div>
             </form>
@@ -439,8 +439,8 @@ function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: nu
           <div className="invisible absolute right-2 top-0.5 flex items-center gap-1 rounded-[6px] border border-line bg-paper p-0.5 group-hover:visible">
             {node.effective === "applies" || node.effective === "needs_info"
               ? <Button size="sm" variant="ghost" busy={set.isPending} onClick={() => decide("not")}>Exclude</Button>
-              : <Button size="sm" variant="ghost" busy={set.isPending} onClick={() => decide("applies")}>Bring back</Button>}
-            {node.effective === "needs_info" && <Button size="sm" variant="ghost" onClick={() => decide("applies")}>Set as applying</Button>}
+              : <Button size="sm" variant="ghost" busy={set.isPending} onClick={() => decide("applies")}>Include</Button>}
+            {node.effective === "needs_info" && <Button size="sm" variant="ghost" onClick={() => decide("applies")}>Include</Button>}
             {node.human && <Button size="sm" variant="ghost" onClick={() => set.mutate({ state: null })}><RotateCcw size={12} /> Revert</Button>}
           </div>
         )}

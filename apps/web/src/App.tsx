@@ -23,7 +23,6 @@ function useStoredNumber(key: string, initial: number) {
 export function App() {
   const app = useApp();
   const [modelOpen, setModelOpen] = useState(false);
-  const [readerOpen, setReaderOpen] = useState(true);
   const [libW, setLibW] = useStoredNumber("hlia.libraryWidth", 300);
   const [rightW, setRightW] = useStoredNumber("hlia.rightWidth", 600);
   const me = useMe().data;
@@ -31,7 +30,7 @@ export function App() {
   // a function owner has no Organisation tab
   const tab: Tab = owner && app.tab === "org" ? "check" : app.tab;
   // the article text stays in place on every tab, so the layout does not jump when switching tabs
-  const showReader = readerOpen;
+  const showReader = app.readerOpen;
   // a run raises questions while nobody clicks anything: fetch them again when it starts, pauses or ends
   const qc = useQueryClient();
   const runState = useStatus(app.regId).data?.run?.status;
@@ -43,9 +42,9 @@ export function App() {
       <div className="flex min-h-0 flex-1">
         <aside style={{ width: libW }} className="flex max-w-[40vw] shrink-0 flex-col border-r border-line bg-panel">
           <Library
-            readerOpen={readerOpen}
-            onToggleReader={() => setReaderOpen((o) => !o)}
-            onSelectArticle={(id) => { app.setNodeId(id); if (app.tab !== "check") setReaderOpen(true); }}
+            readerOpen={app.readerOpen}
+            onToggleReader={() => app.setReaderOpen(!app.readerOpen)}
+            onSelectArticle={(id) => { app.setNodeId(id); app.setReaderOpen(true); }}
           />
         </aside>
         <ResizeHandle value={libW} onChange={setLibW} min={200} max={() => Math.max(200, Math.min(520, window.innerWidth - (showReader ? rightW + 260 : 340)))} defaultValue={300} />
