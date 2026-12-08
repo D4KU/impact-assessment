@@ -67,11 +67,23 @@ export function requireRow(a: Actor, key: string) {
 /** The tree as this person sees it: an owner gets the company row, their unit and their functions with their processes. */
 export function viewOf(a: Actor, tree: TreeNode): TreeNode {
   const mark = (n: TreeNode): TreeNode => ({ ...n, canEdit: mayDecide(a, n.key), children: n.children.map(mark) });
-  // A unit that applies can have its branch run again: the owner of that unit may do it, and so may the lead.
-  const checkable = (u: TreeNode) => u.effective === "applies" && !u.blocked;
-  if (a.lead) return mark({ ...tree, children: tree.children.map((u) => ({ ...u, canCheckBranch: checkable(u) })) });
+  // A unit that applies can have its branch run when a row below it still needs an answer: it was never
+  // checked, or a fact that changed while it ran marked its rows stale. A checked unit whose rows all stand
+  // is not offered again, because a second run would only repeat the answer it already has.
+  const due = (u: TreeNode) => {
+    if (u.blocked || u.effective !== "applies") return false;
+    let needs = false;
+    const visit = (n: TreeNode) => {
+      if (needs || n.blocked) return;
+      if (n !== u && (n.stale || !n.ai || n.ai.state === "unchecked")) { needs = true; return; }
+      n.children.forEach(visit);
+    };
+    visit(u);
+    return needs;
+  };
+  if (a.lead) return mark({ ...tree, children: tree.children.map((u) => ({ ...u, canCheckBranch: due(u) })) });
   const units = tree.children.filter((u) => a.unitIds.has(u.key.slice(2)))
-    .map((u) => ({ ...u, canCheckBranch: a.unitName !== null && checkable(u), children: u.children.filter((f) => a.functionIds.has(f.key.slice(2))) }));
+    .map((u) => ({ ...u, canCheckBranch: a.unitName !== null && due(u), children: u.children.filter((f) => a.functionIds.has(f.key.slice(2))) }));
   return mark({ ...tree, canCheckBranch: false, children: units });
 }
 

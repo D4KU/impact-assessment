@@ -425,13 +425,13 @@ function NodeRow({ node, depth, regNodeId, parent }: { node: TreeNode; depth: nu
               </div>
             </form>
           )}
-          {node.canCheckBranch && node.canEdit && (
-            <div className="mt-1"><Button size="sm" variant="primary" busy={branch.isPending} onClick={() => branch.mutate()}><Play size={12} /> Check this branch</Button><span className="ml-2 text-[11.5px] text-ink-3">Runs the model for the rows below this one.</span></div>
-          )}
           <ErrorNote error={set.error ?? branch.error} />
         </div>
         {!node.blocked && node.canEdit && !asking && (
           <div className="invisible absolute right-2 top-0.5 flex items-center gap-1 rounded-[6px] border border-line bg-paper p-0.5 group-hover:visible">
+            {node.canCheckBranch && (
+              <Button size="sm" variant="primary" busy={branch.isPending} onClick={() => branch.mutate()} title="Runs the model for the rows below this one"><Play size={12} /> Check this branch</Button>
+            )}
             {node.effective === "applies" || node.effective === "needs_info"
               ? <Button size="sm" variant="ghost" busy={set.isPending} onClick={() => decide("not")}>Exclude</Button>
               : <Button size="sm" variant="ghost" busy={set.isPending} onClick={() => decide("applies")}>Include</Button>}

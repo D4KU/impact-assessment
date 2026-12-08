@@ -44,7 +44,12 @@ export function App() {
           <Library
             readerOpen={app.readerOpen}
             onToggleReader={() => app.setReaderOpen(!app.readerOpen)}
-            onSelectArticle={(id) => { app.setNodeId(id); app.setReaderOpen(true); }}
+            onSelectArticle={(id) => {
+              app.setNodeId(id);
+              // The Check tab keeps its article text closed until "Show article" is pressed: a click there
+              // selects the article's check, it does not push the reader open. Other tabs still open it.
+              if (tab !== "check") app.setReaderOpen(true);
+            }}
           />
         </aside>
         <ResizeHandle value={libW} onChange={setLibW} min={200} max={() => Math.max(200, Math.min(520, window.innerWidth - (showReader ? rightW + 260 : 340)))} defaultValue={300} />

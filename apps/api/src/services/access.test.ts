@@ -57,21 +57,37 @@ function treeNode(over: Partial<TreeNode>): TreeNode {
 }
 
 describe("branch check affordance", () => {
-  // a checked function: nothing below its unit is left to fill in, but the branch can still be run again
+  // a checked unit: every function has a verdict, nothing below it is left to fill in
   const checkedFunction = treeNode({ key: "f:ra", layer: "function", label: "Regulatory Affairs", sublabel: "Clara Fischer" });
   const unit = treeNode({ key: "u:bu-igt-systems", layer: "unit", label: "Image Guided Therapy Systems", children: [checkedFunction] });
   const tree = treeNode({ children: [unit] });
 
-  it("lets the lead check a unit branch after its functions were checked", () => {
-    expect(viewOf(lead, tree).children[0]!.canCheckBranch).toBe(true);
+  it("does not offer the button on a unit whose branch is already checked", () => {
+    expect(viewOf(lead, tree).children[0]!.canCheckBranch).toBe(false);
+    expect(viewOf(unitOwner, tree).children[0]!.canCheckBranch).toBe(false);
   });
 
-  it("still lets the unit owner check their own unit", () => {
-    expect(viewOf(unitOwner, tree).children[0]!.canCheckBranch).toBe(true);
+  it("offers the button when a function below the unit has no verdict yet", () => {
+    const unchecked = treeNode({ key: "f:rd", layer: "function", label: "R&D", ai: null, effective: "unchecked" });
+    const open = treeNode({ ...unit, children: [checkedFunction, unchecked] });
+    expect(viewOf(lead, treeNode({ children: [open] })).children[0]!.canCheckBranch).toBe(true);
+    expect(viewOf(unitOwner, treeNode({ children: [open] })).children[0]!.canCheckBranch).toBe(true);
+  });
+
+  it("offers the button when a row below the unit became stale", () => {
+    const stale = treeNode({ key: "p:ra:RA-01", layer: "process", stale: true });
+    const fn = treeNode({ ...checkedFunction, children: [stale] });
+    const staleUnit = treeNode({ ...unit, children: [fn] });
+    expect(viewOf(lead, treeNode({ children: [staleUnit] })).children[0]!.canCheckBranch).toBe(true);
   });
 
   it("does not offer the button on a unit that does not apply", () => {
     const notApplying = treeNode({ ...unit, effective: "not", ai: { state: "not", by: "model", reason: "", confidence: null } });
     expect(viewOf(lead, treeNode({ children: [notApplying] })).children[0]!.canCheckBranch).toBe(false);
+  });
+
+  it("does not offer the button on a unit waiting for its own re-check", () => {
+    const answered = treeNode({ ...unit, effective: "unchecked", answered: true });
+    expect(viewOf(lead, treeNode({ children: [answered] })).children[0]!.canCheckBranch).toBe(false);
   });
 });
