@@ -9,7 +9,7 @@ import { loadContext } from "./context";
 import { HttpError } from "./org";
 import { openQuestions } from "./review";
 import type { Actor } from "./access";
-import { buildTree, letterOf, rowsByArticle } from "./tree";
+import { buildTree, editedLetters, letterOf, rowsByArticle } from "./tree";
 
 type ArticleRef = { id: string; label: string; title: string };
 type FnItem = ArticleRef & { lead: boolean; reason: string; nature: string; verified: boolean; processes: Array<{ id: string; name: string; reason: string }> };
@@ -19,6 +19,7 @@ export async function buildHandoff(regulationId: string, actor?: Actor) {
   const only = actor && !actor.lead ? actor.functionIds : null;
   const ctx = await loadContext(regulationId);
   const map = await rowsByArticle(regulationId);
+  const edited = await editedLetters(regulationId);
   const reviewed = new Set((await prisma.articleReview.findMany({ where: { regulationId } })).map((r) => r.regNodeId));
 
   const functions = new Map<string, { functionId: string; unitId: string; unitName: string; name: string; ownerName: string; items: FnItem[] }>();
@@ -31,10 +32,10 @@ export async function buildHandoff(regulationId: string, actor?: Actor) {
   for (const n of ctx.assessable) {
     const rows = map.get(n.id) ?? [];
     const tree = buildTree(ctx, rows);
-    const letter = letterOf(tree);
+    const letter = edited.get(n.id) ?? letterOf(tree);
     if (letter === "A") counts.applies++; else if (letter === "NA") counts.not++; else if (letter === "?") counts.needsInfo++; else counts.unchecked++;
     if (reviewed.has(n.id)) counts.verified++;
-    if (tree.effective !== "applies") continue;
+    if (letter !== "A" || tree.effective !== "applies") continue;
     const nature = tree.extra?.nature ?? "obligation";
     const ref = { id: n.id, label: n.label, title: n.title };
     for (const unit of tree.children) {

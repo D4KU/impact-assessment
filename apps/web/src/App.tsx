@@ -50,7 +50,7 @@ export function App() {
             onToggleReader={() => app.setReaderOpen(!app.readerOpen)}
             onSelectArticle={(id) => {
               app.setNodeId(id);
-              // The Overview tab keeps its article text as it is: closed stays closed until "Show article" is
+              // The Check tab keeps its article text as it is: closed stays closed until "Show article" is
               // pressed. Organisation and Hand-off open it, as a click there is a request to read the article.
               if (tab === "org" || tab === "handoff") app.setReaderOpen(true);
             }}
@@ -112,7 +112,7 @@ function TopBar({ onModel, tab, owner }: { onModel: () => void; tab: Tab; owner:
       </div>
       <nav className="flex h-full items-stretch gap-1 self-stretch">
         {!owner && <TabButton id="org" n={1} label="Organisation" active={tab === "org"} />}
-        <TabButton id="verdict" n={owner ? 1 : 2} label="Overview" active={tab === "verdict"} />
+        <TabButton id="verdict" n={owner ? 1 : 2} label="Check" active={tab === "verdict"} />
         <TabButton id="handoff" n={owner ? 2 : 3} label="Hand-off" active={tab === "handoff"} />
       </nav>
       <div className="flex items-center justify-end gap-5">

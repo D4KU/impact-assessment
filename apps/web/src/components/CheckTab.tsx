@@ -6,8 +6,8 @@ import { useAct, useApp, useArticleTree, useMe, useOrg, useQuestions, useRegulat
 import { Button, Chip, cx, Empty, ErrorNote, Menu, Modal, Spinner, StateMark } from "./ui";
 
 /**
- * The regulation as a whole, at the head of the Overview tab: how the company falls under it, the open questions, and
- * the run over all articles. The layered check of one article is `ArticleView`, the Details view in the Overview tab.
+ * The regulation as a whole, at the head of the Check tab: how the company falls under it, the open questions, and
+ * the run over all articles. The layered check of one article is `ArticleView`, the Details view in the Check tab.
  */
 export function RegulationPanel() {
   const app = useApp();
@@ -44,7 +44,6 @@ export function RegulationPanel() {
       <OpenQuestions enabled={hasScope} />
       {hasScope && (
         <div className="mt-2 flex min-h-8 items-center gap-2">
-          <RegulationFactsLink scope={scope} />
           <span className="flex-1" />
           <RunStatus />
         </div>
@@ -102,21 +101,6 @@ function RegulationFactsPointer({ scope }: { scope: Scope | null }) {
     );
   }
   return null;
-}
-
-/** After the first run: one line in the status row that leads to the facts in the Organisation tab. */
-function RegulationFactsLink({ scope }: { scope: Scope }) {
-  const app = useApp();
-  const reg = useRegulations().data?.find((r) => r.id === app.regId);
-  const company = useOrg().data?.units.find((u) => u.kind === "company")?.name ?? "the company";
-  const status = useStatus(app.regId).data;
-  if (!status?.run) return null;
-  const n = scope.facts.length;
-  return (
-    <button onClick={app.showRegulationFacts} title="Shown and corrected with the other company facts in the Organisation tab" className="flex min-w-0 items-center gap-1 text-[12.5px] text-ink-2 hover:text-ink">
-      <span className="truncate">Rests on {n} fact{n === 1 ? "" : "s"} about {company} under the {reg?.shortTitle ?? "regulation"}</span> <ChevronRight size={13} className="shrink-0" />
-    </button>
-  );
 }
 
 // ------------------------------------------------------------ open questions, where the next action is
@@ -191,7 +175,7 @@ function QuestionCard({ q }: { q: Question }) {
 
 // ------------------------------------------------------------ run over all articles: one status line
 
-/** At the head of the Overview tab, where an answer makes a re-check due; there without the menu. */
+/** At the head of the Check tab, where an answer makes a re-check due; there without the menu. */
 export function RunStatus({ menu = true }: { menu?: boolean }) {
   const app = useApp();
   const status = useStatus(app.regId).data;
@@ -257,7 +241,7 @@ const rowsOf = (n: TreeNode): TreeNode[] => [n, ...n.children.flatMap(rowsOf)];
 
 /**
  * Details view of one article: company, business units, functions and processes as a tree a person can correct.
- * Shown inside the Overview tab, which carries the article's title and its verification.
+ * Shown inside the Check tab, which carries the article's title and its verification.
  */
 export function ArticleView() {
   const app = useApp();

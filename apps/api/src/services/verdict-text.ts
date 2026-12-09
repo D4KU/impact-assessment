@@ -108,8 +108,8 @@ async function sync(ctx: Ctx, node: Pick<RegNode, "id" | "regulationId">, rows: 
   }
   const data = { letter: s.letter, rationale: s.rationale, functions: s.functions, processes: s.processes, confidence: s.confidence };
   try {
-    if (!editedBy) {
-      await prisma.verdictText.create({ data: { regulationId: node.regulationId, regNodeId: node.id, version: (current[0]?.version ?? 0) + 1, by: MODEL, ...data } });
+    if (current.length && !editedBy) {
+      await prisma.verdictText.create({ data: { regulationId: node.regulationId, regNodeId: node.id, version: current[0].version! + 1, by: MODEL, ...data } });
     } else if (pending && current.find((r) => r.by === MODEL && sameContent(r, s))) {
       // the check is back where the model's last version stood (a decision was reverted): nothing new to propose
       await prisma.verdictText.delete({ where: { id: pending.id } });
@@ -182,7 +182,6 @@ async function load(regNodeId: string) {
 }
 
 function requireEdit(actor: Actor, l: Awaited<ReturnType<typeof load>>) {
-  if (!l.rows.length) throw new HttpError(409, "This article has not been checked yet, so there is no verdict.");
   if (!mayVerify(actor, l.tree)) throw new HttpError(403, `${actor.name} may not change the verdict of this article. The owner of the assessment and the owners of functions it concerns may.`);
 }
 
@@ -194,32 +193,42 @@ export async function getVerdictTexts(regNodeId: string, actor: Actor): Promise<
   const review = await prisma.articleReview.findUnique({ where: { regNodeId } });
   const { current, pending, editedBy } = splitStack(await sync(ctx, node, rows, await isRunning(node.regulationId)));
   return {
-    regNodeId, label: node.label, title: node.title, checked: rows.length > 0, letter: letterOf(tree),
+    regNodeId, label: node.label, title: node.title, checked: rows.length > 0, letter: current[0] ? (current[0].letter as Letter) : letterOf(tree),
     verified: review ? { by: review.verifiedBy, at: review.verifiedAt } : null,
-    editedBy, detailsAvailable: !!pending || current[0]?.by === MODEL, canEdit: rows.length > 0 && mayVerify(actor, tree),
+    editedBy, detailsAvailable: !!pending || current[0]?.by === MODEL, canEdit: mayVerify(actor, tree),
     versions: current.map(shape), proposal: pending ? { ...fieldsOf(pending), at: pending.createdAt } : null,
     options: optionsOf(ctx),
   };
 }
 
+/** Editing or accepting a version is the sign-off of the article. */
+const signOff = (regNodeId: string, regulationId: string, by: string) =>
+  prisma.articleReview.upsert({ where: { regNodeId }, create: { regNodeId, regulationId, verifiedBy: by }, update: { verifiedBy: by, verifiedAt: new Date() } });
+
 /**
  * A person's edit of rationale, functional areas or processes: always a new version on top. `base` is the version
  * the person edited; if someone saved a newer one in the meantime, the edit is refused instead of hiding theirs.
- * The verdict itself is the check's and stays as the base version states it.
+ * Before the model has checked the article a person may write the first version; it then needs all fields, and runs over the whole regulation skip the article.
+ * The verdict (applies or not) may change too, but then the rationale must change with it.
  */
-export async function addVersion(regNodeId: string, base: number, input: { rationale?: unknown; functions?: unknown; processes?: unknown }, actor: Actor) {
+export async function addVersion(regNodeId: string, base: number, input: { letter?: unknown; rationale?: unknown; functions?: unknown; processes?: unknown }, actor: Actor) {
   const l = await load(regNodeId);
   requireEdit(actor, l);
   const latest = (await stackOf(regNodeId)).current[0];
-  if (!latest || latest.version !== base) throw new HttpError(409, `Version ${latest?.version ?? 0} is the latest now; only the latest version can be edited. Reload to see it.`);
+  if ((latest?.version ?? 0) !== base) throw new HttpError(409, `Version ${latest?.version ?? 0} is the latest now; only the latest version can be edited. Reload to see it.`);
+  const letter = input.letter === "A" || input.letter === "NA" ? input.letter : latest?.letter;
   const fields = {
-    letter: latest.letter,
+    letter: letter as Letter,
     rationale: String(input.rationale ?? "").replace(/\r\n/g, "\n").trim(),
     functions: cleanList(input.functions), processes: cleanList(input.processes),
   };
-  if (sameContent(latest, fields)) throw new HttpError(400, "Nothing changed.");
+  if (!latest && (!letter || !fields.rationale || !fields.functions.length || !fields.processes.length))
+    throw new HttpError(400, "A first version needs a verdict, a rationale, functional areas and processes.");
+  if (latest && sameContent(latest, fields)) throw new HttpError(400, "Nothing changed.");
+  if (latest && letter !== latest.letter && fields.rationale === latest.rationale) throw new HttpError(400, "A changed verdict needs a changed rationale that says why.");
   await prisma.verdictText.create({ data: { regulationId: l.node.regulationId, regNodeId, version: base + 1, by: actor.name, ...fields } })
     .catch(() => { throw new HttpError(409, "Someone saved a newer version a moment ago. Reload to see it."); });
+  await signOff(regNodeId, l.node.regulationId, actor.name);
   return getVerdictTexts(regNodeId, actor);
 }
 
@@ -242,6 +251,7 @@ export async function decideProposal(regNodeId: string, confirm: boolean, actor:
   requireEdit(actor, l);
   const { current, pending } = await stackOf(regNodeId);
   if (!pending) throw new HttpError(409, "There is no proposal waiting. Reload to see the latest state.");
+  if (confirm) await signOff(regNodeId, l.node.regulationId, actor.name);
   await prisma.verdictText.update({
     where: { id: pending.id },
     data: confirm

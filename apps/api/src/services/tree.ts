@@ -154,17 +154,31 @@ export function letterForOwner(tree: TreeNode, actor: Actor): Letter {
   return "NA";
 }
 
+/** Verdicts a person set: the letter of the latest version of each article whose latest version a person wrote. */
+export async function editedLetters(regulationId: string): Promise<Map<string, Letter>> {
+  const rows = await prisma.verdictText.findMany({ where: { regulationId, status: "current" }, orderBy: { version: "desc" } });
+  const out = new Map<string, Letter>();
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (seen.has(r.regNodeId)) continue;
+    seen.add(r.regNodeId);
+    if (r.by !== "model") out.set(r.regNodeId, r.letter as Letter);
+  }
+  return out;
+}
+
 /** Status per article and totals. For a function owner both are about their functions only. */
 export async function regulationStatus(ctx: Ctx, actor?: Actor) {
   const owner = actor && !actor.lead ? actor : null;
   const map = await rowsByArticle(ctx.regulation.id);
   const reviews = new Map((await prisma.articleReview.findMany({ where: { regulationId: ctx.regulation.id } })).map((r) => [r.regNodeId, r]));
+  const edited = await editedLetters(ctx.regulation.id);
   const articles: Record<string, { letter: Letter; verified: boolean; stale: boolean; question: boolean; changed: boolean; confidence: string | null }> = {};
   const counts = { A: 0, NA: 0, Q: 0, none: 0, verified: 0, stale: 0, total: ctx.assessable.length };
   for (const n of ctx.assessable) {
     const rows = map.get(n.id) ?? [];
     const tree = buildTree(ctx, rows);
-    const letter = owner ? letterForOwner(tree, owner) : letterOf(tree);
+    const letter = owner ? letterForOwner(tree, owner) : edited.get(n.id) ?? letterOf(tree);
     const stale = rows.some((r) => r.stale);
     const verified = reviews.has(n.id);
     const company = rows.find((r) => r.key === "company");

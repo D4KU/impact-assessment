@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, CircleHelp, Cpu, Minus, Pencil, Play, Plus, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { nodePath, post, type Letter, type VerdictFields, type VerdictProposal, type VerdictTexts, type VerdictVersion } from "../api";
-import { useAct, useApp, useMe, useStatus, useVerdictTexts } from "../hooks";
+import { useAct, useApp, useMe, useScope, useStatus, useVerdictTexts } from "../hooks";
 import { ArticleView, RegulationPanel } from "./CheckTab";
 import { Button, Chip, cx, Empty, ErrorNote, Segmented, Spinner } from "./ui";
 
 /**
- * Tab 2, Overview. At the head the regulation as a whole (how the company falls under it, open questions, the run).
+ * Tab 2, Check. At the head the regulation as a whole (how the company falls under it, open questions, the run).
  * Below it the final verdict of one article next to its text, in the export's columns (rationale, functional areas,
  * processes impacted), as a stack of versions, newest on top. Only the newest can be edited, and only by someone who
  * may sign the article off; older versions are read-only for everyone. Each version marks what changed against the one
@@ -34,20 +34,19 @@ function ArticleOverview() {
   const q = useVerdictTexts(app.nodeId);
   const run = useStatus(app.regId).data?.run;
   const running = run?.status === "running";
+  const [writing, setWriting] = useState(false);
   const [view, setView] = useState<"verdict" | "details">("verdict");
   const recheck = useAct(() => post(`${nodePath(app.nodeId!)}/verdict-text/recheck`));
   const check = useAct(() => post(`${nodePath(app.nodeId!)}/check`));
-  const verify = useAct((verified: boolean) => post(`${nodePath(app.nodeId!)}/verify`, { verified }));
 
   if (!app.nodeId) return <Empty title="Select an article">Pick an article or annex in the table of contents to see its final verdict here.</Empty>;
   if (!q.data) return <div className="py-4"><Spinner /></div>;
   const v = q.data;
   const details = view === "details" && v.detailsAvailable;
-  const mayWithdraw = !!me?.lead || v.verified?.by === me?.name;
   return (
     <div className="border-t border-line pt-3">
       <div className="flex flex-wrap items-center gap-2.5 pb-3">
-        {v.checked && <VerdictMark letter={v.letter} size="lg" />}
+        {(v.checked || v.versions.length > 0) && <VerdictMark letter={v.letter} size="lg" />}
         <div className="min-w-[160px] flex-1">
           <div className="text-[16px] leading-tight">{v.label}</div>
           <div className="truncate text-[13px] text-ink-2">{v.title}</div>
@@ -56,13 +55,9 @@ function ArticleOverview() {
           <Segmented value={details ? "details" : "verdict"} onChange={setView}
             options={[{ value: "verdict", label: "Verdict" }, { value: "details", label: "Details" }]} />
         )}
-        {v.checked && (v.verified
-          ? (mayWithdraw
-            ? <Button size="sm" busy={verify.isPending} onClick={() => verify.mutate(false)} title="Click to withdraw the verification"><ShieldCheck size={13} /> Verified by {v.verified.by}</Button>
-            : <span className="flex h-7 items-center gap-1 text-[12px] text-ink-2"><ShieldCheck size={13} /> Verified by {v.verified.by}</span>)
-          : v.canEdit && <Button size="sm" variant="primary" busy={verify.isPending} onClick={() => verify.mutate(true)} title="Sign this article off"><Check size={13} /> Verify</Button>)}
+        {v.verified && <span className="flex h-7 items-center gap-1 text-[12px] text-ink-2"><ShieldCheck size={13} /> Verified by {v.verified.by}</span>}
       </div>
-      <ErrorNote error={verify.error ?? check.error ?? recheck.error} />
+      <ErrorNote error={check.error ?? recheck.error} />
       {details ? <ArticleView /> : (
         <>
           {v.editedBy && v.versions.length > 0 && (
@@ -74,10 +69,13 @@ function ArticleOverview() {
               {v.canEdit && <Button size="sm" busy={recheck.isPending} disabled={running} onClick={() => recheck.mutate()} title={running ? "Wait until the current run has finished" : "Runs the model for this article only"}><RefreshCw size={12} /> Re-check with the model</Button>}
             </div>
           )}
-          {!v.checked || !v.versions.length ? (
+          {!v.checked || (!v.versions.length && !v.proposal) ? (
             <Empty title={running ? "The check is running" : "Not checked yet"}>
               {running ? "The model's version for this article appears here once the run has passed it." : "Once this article has been checked, the model's version of its verdict appears here."}
               {!running && !v.checked && me?.lead && <div className="mt-3"><Button busy={check.isPending} onClick={() => check.mutate()}><Play size={13} /> Check this article</Button></div>}
+              {!running && !v.checked && v.canEdit && (writing
+                ? <div className="mt-3 text-left"><VersionForm data={v} base={0} onClose={() => setWriting(false)} /></div>
+                : <div className="mt-2"><Button variant="ghost" onClick={() => setWriting(true)}><Pencil size={13} /> Write the verdict yourself</Button><div className="mt-1 text-[11.5px] text-ink-3">Checks over the whole regulation then skip this article.</div></div>)}
             </Empty>
           ) : <VersionStack data={v} />}
         </>
@@ -105,10 +103,10 @@ function VerdictMark({ letter, size = "sm" }: { letter: Letter; size?: "sm" | "l
 }
 
 function VersionStack({ data }: { data: VerdictTexts }) {
-  const latest = data.versions[0];
-  const [open, setOpen] = useState<Set<number>>(() => new Set([latest.version]));
+  const latestNo = data.versions[0]?.version ?? 0;
+  const [open, setOpen] = useState<Set<number>>(() => new Set([latestNo]));
   // a new version on top (an edit, a confirmed proposal, another article) opens that one and folds the rest
-  useEffect(() => { setOpen(new Set([latest.version])); }, [data.regNodeId, latest.version]);
+  useEffect(() => { setOpen(new Set([latestNo])); }, [data.regNodeId, latestNo]);
   const toggle = (n: number) => setOpen((s) => { const t = new Set(s); if (t.has(n)) t.delete(n); else t.add(n); return t; });
   return (
     <div className="space-y-2">
@@ -129,10 +127,10 @@ function VersionStack({ data }: { data: VerdictTexts }) {
 const when = (at: string) => new Date(at).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Changes between two versions: changed spans of the rationale plus entries added to or taken from the lists. */
-function countChanges(a: VerdictFields, b: VerdictFields) {
+function countChanges(a: VerdictFields & { letter: Letter }, b: VerdictFields & { letter: Letter }) {
   const text = diffWords(a.rationale, b.rationale).filter((p) => p.kind !== "same" && p.text.trim()).length;
   const list = (x: string[], y: string[]) => x.filter((e) => !y.includes(e)).length + y.filter((e) => !x.includes(e)).length;
-  return text + list(a.functions, b.functions) + list(a.processes, b.processes);
+  return (a.letter !== b.letter ? 1 : 0) + text + list(a.functions, b.functions) + list(a.processes, b.processes);
 }
 const changesLabel = (n: number) => (n ? `${n} change${n === 1 ? "" : "s"}` : "no change");
 
@@ -189,30 +187,90 @@ function Author({ model, by, confidence }: { model: boolean; by: string; confide
   );
 }
 
-/** The model's version after a person's edit: waits on top of the stack until someone with edit rights decides. */
+/** The company facts a model version rests on, listed by id; each leads to the facts in the Organisation tab. */
+function FactsLine({ regId }: { regId: string }) {
+  const app = useApp();
+  const facts = useScope(regId).data?.facts ?? [];
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-1 text-[12px] text-ink-2">
+      <span>Rests on {facts.length} fact{facts.length === 1 ? "" : "s"}:</span>
+      {facts.map((f) => (
+        <button key={f.id} onClick={app.showRegulationFacts} title={f.statement} className="mono rounded-[4px] border border-line bg-paper px-1 text-[10.5px] hover:border-ink">{f.id}</button>
+      ))}
+    </div>
+  );
+}
+
+/** The model's version that waits for a person's decision: waits on top of the stack until someone with edit rights decides. */
 function ProposalCard({ data, p }: { data: VerdictTexts; p: VerdictProposal }) {
   const latest = data.versions[0];
+  const app = useApp();
   const decide = useAct((confirm: boolean) => post(`${nodePath(data.regNodeId)}/verdict-text/proposal`, { confirm }));
   return (
     <div className="rounded-[10px] border border-dashed border-lav bg-panel">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-2">
         <VerdictMark letter={p.letter} />
         <Author model by="model" confidence={p.confidence} />
-        <span className="text-[12px] text-ink-3">· {when(p.at)} · {changesLabel(countChanges(latest, p))} against v{latest.version}</span>
+        <span className="text-[12px] text-ink-3">· {when(p.at)} · {latest ? `${changesLabel(countChanges(latest, p))} against v${latest.version}` : "first version"}</span>
         <span className="flex-1" />
-        <Chip tone="lav" title="The model would override a person's edit: not part of the history, nor of the export, until it is confirmed">Proposal</Chip>
+        <Chip tone="lav" title="Not part of the history, nor of the export, until someone accepts it">Proposal</Chip>
       </div>
       <div className="border-t border-lav/60 px-3 py-2.5">
+        <FactsLine regId={app.regId} />
         <Fields f={p} before={latest} />
         {data.canEdit ? (
           <div className="mt-3 flex items-center gap-1.5">
-            <Button size="sm" variant="primary" busy={decide.isPending} onClick={() => decide.mutate(true)}><Check size={12} /> Confirm as version {latest.version + 1}</Button>
+            <Button size="sm" variant="primary" busy={decide.isPending} onClick={() => decide.mutate(true)}><Check size={12} /> Accept as version {(latest?.version ?? 0) + 1}</Button>
             <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => decide.mutate(false)}><X size={12} /> Dismiss</Button>
           </div>
-        ) : <div className="mt-2 text-[11.5px] text-ink-3">Someone with edit rights confirms or dismisses it.</div>}
+        ) : <div className="mt-2 text-[11.5px] text-ink-3">Someone with edit rights accepts or dismisses it.</div>}
         <div className="mt-1.5"><ErrorNote error={decide.error} /></div>
       </div>
     </div>
+  );
+}
+
+type Draft = VerdictFields & { letter: Letter };
+
+/**
+ * Edit form for a new version on top of `base` (0: none yet). The first version of an article, written before the
+ * model checked it, needs every input; a later one needs a change, and a changed verdict needs a changed rationale.
+ */
+function VersionForm({ data, base, initial, onClose }: { data: VerdictTexts; base: number; initial?: Draft; onClose: () => void }) {
+  const [draft, setDraft] = useState<Draft>(initial ? { letter: initial.letter, rationale: initial.rationale, functions: [...initial.functions], processes: [...initial.processes] } : { letter: "-", rationale: "", functions: [], processes: [] });
+  const save = useAct((f: Draft) => post(`${nodePath(data.regNodeId)}/verdict-text`, { base, ...f }));
+  const rationale = draft.rationale.trim();
+  let hint = initial ? `Version ${base} stays as it is.` : "";
+  let ok = true;
+  if (initial) {
+    if (countChanges(initial, { ...draft, rationale }) === 0) ok = false;
+    else if (draft.letter !== initial.letter && rationale === initial.rationale) { ok = false; hint = "A changed verdict needs a changed rationale that says why."; }
+  } else if (draft.letter === "-" || !rationale || !draft.functions.length || !draft.processes.length) {
+    ok = false; hint = "A first version needs a verdict, a rationale, functional areas and processes. The model has not checked this article yet.";
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (ok) save.mutate(draft, { onSuccess: onClose }); }} className="space-y-2.5">
+      <Section label="Verdict">
+        <Segmented value={draft.letter} onChange={(letter) => setDraft({ ...draft, letter: letter as Letter })}
+          options={[{ value: "A", label: "Applies" }, { value: "NA", label: "Does not apply" }]} />
+      </Section>
+      <Section label="Rationale">
+        <textarea autoFocus value={draft.rationale} onChange={(e) => setDraft({ ...draft, rationale: e.target.value })} rows={Math.min(18, Math.max(4, draft.rationale.split("\n").length + 2))}
+          className="w-full resize-y rounded-[6px] border border-line bg-paper p-2 text-[13.5px] leading-relaxed outline-none focus:border-ink" />
+      </Section>
+      <Section label="Functional areas">
+        <MultiPick values={draft.functions} options={data.options.functions} onChange={(functions) => setDraft({ ...draft, functions })} placeholder="Pick a function or type your own" />
+      </Section>
+      <Section label="Processes impacted">
+        <MultiPick values={draft.processes} options={data.options.processes} onChange={(processes) => setDraft({ ...draft, processes })} placeholder="Pick a process or type your own" />
+      </Section>
+      <div className="flex items-center gap-1.5">
+        <Button variant="primary" size="sm" busy={save.isPending} disabled={!ok}>Save as version {base + 1}</Button>
+        <Button variant="ghost" size="sm" type="button" onClick={onClose}>Cancel</Button>
+        <span className="text-[11.5px] text-ink-3">{hint}</span>
+      </div>
+      <ErrorNote error={save.error} />
+    </form>
   );
 }
 
@@ -220,11 +278,9 @@ function VersionCard({ data, v, prev, latest, canEdit, open, onToggle }: {
   data: VerdictTexts; v: VerdictVersion; prev?: VerdictVersion; latest: boolean; canEdit: boolean; open: boolean; onToggle: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<VerdictFields>(v);
-  const save = useAct((f: VerdictFields) => post(`${nodePath(data.regNodeId)}/verdict-text`, { base: v.version, ...f }));
+  const app = useApp();
   const changes = useMemo(() => (prev ? countChanges(prev, v) : 0), [prev, v]);
-  const unchanged = countChanges(v, { ...draft, rationale: draft.rationale.trim() }) === 0;
-  const startEdit = () => { setDraft({ rationale: v.rationale, functions: [...v.functions], processes: [...v.processes] }); setEditing(true); if (!open) onToggle(); };
+  const startEdit = () => { setEditing(true); if (!open) onToggle(); };
 
   return (
     <div className={cx("rounded-[10px] border", latest ? "border-ink" : v.model ? "border-lav" : "border-line", v.model && "bg-panel")}>
@@ -245,25 +301,8 @@ function VersionCard({ data, v, prev, latest, canEdit, open, onToggle }: {
       {open && (
         <div className={cx("border-t px-3 py-2.5", v.model ? "border-lav/60" : "border-line")}>
           {editing ? (
-            <form onSubmit={(e) => { e.preventDefault(); if (!unchanged) save.mutate(draft, { onSuccess: () => setEditing(false) }); }} className="space-y-2.5">
-              <Section label="Rationale">
-                <textarea autoFocus value={draft.rationale} onChange={(e) => setDraft({ ...draft, rationale: e.target.value })} rows={Math.min(18, Math.max(4, draft.rationale.split("\n").length + 2))}
-                  className="w-full resize-y rounded-[6px] border border-line bg-paper p-2 text-[13.5px] leading-relaxed outline-none focus:border-ink" />
-              </Section>
-              <Section label="Functional areas">
-                <MultiPick values={draft.functions} options={data.options.functions} onChange={(functions) => setDraft({ ...draft, functions })} placeholder="Pick a function or type your own" />
-              </Section>
-              <Section label="Processes impacted">
-                <MultiPick values={draft.processes} options={data.options.processes} onChange={(processes) => setDraft({ ...draft, processes })} placeholder="Pick a process or type your own" />
-              </Section>
-              <div className="flex items-center gap-1.5">
-                <Button variant="primary" size="sm" busy={save.isPending} disabled={unchanged}>Save as version {v.version + 1}</Button>
-                <Button variant="ghost" size="sm" type="button" onClick={() => setEditing(false)}>Cancel</Button>
-                <span className="text-[11.5px] text-ink-3">Version {v.version} stays as it is.</span>
-              </div>
-              <ErrorNote error={save.error} />
-            </form>
-          ) : <Fields f={v} before={prev} />}
+            <VersionForm data={data} base={v.version} initial={v} onClose={() => setEditing(false)} />
+          ) : <>{v.model && <FactsLine regId={app.regId} />}<Fields f={v} before={prev} /></>}
         </div>
       )}
     </div>
