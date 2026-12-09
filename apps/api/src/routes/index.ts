@@ -161,8 +161,6 @@ api.post("/nodes/:id/verify", h(async (req) => {
 // the final verdict of an article (rationale, functional areas, processes) as a stack of versions; an edit adds a version
 api.get("/nodes/:id/verdict-text", h(async (req) => verdictText.getVerdictTexts(req.params.id, await actorOf(req))));
 api.post("/nodes/:id/verdict-text", h(async (req) => verdictText.addVersion(req.params.id, Number(req.body.base), req.body ?? {}, await actorOf(req))));
-// a version the model wrote counts for the export once someone with edit rights confirmed it
-api.post("/nodes/:id/verdict-text/confirm", h(async (req) => verdictText.confirmVersion(req.params.id, Number(req.body.version), await actorOf(req))));
 // after a person's edit: the model looks at this article again and its text waits as a proposal to confirm or dismiss
 api.post("/nodes/:id/verdict-text/recheck", h(async (req) => verdictText.recheckArticle(req.params.id, await actorOf(req))));
 api.post("/nodes/:id/verdict-text/proposal", h(async (req) => verdictText.decideProposal(req.params.id, req.body.confirm === true, await actorOf(req))));

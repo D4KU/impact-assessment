@@ -5,7 +5,6 @@ import { cx } from "./components/ui";
 import { Library } from "./components/Library";
 import { Reader } from "./components/Reader";
 import { OrgTab } from "./components/OrgTab";
-import { CheckTab } from "./components/CheckTab";
 import { VerdictTab } from "./components/VerdictTab";
 import { HandoffTab } from "./components/HandoffTab";
 import { ModelDrawer } from "./components/ModelDrawer";
@@ -51,9 +50,9 @@ export function App() {
             onToggleReader={() => app.setReaderOpen(!app.readerOpen)}
             onSelectArticle={(id) => {
               app.setNodeId(id);
-              // The Details tab keeps its article text closed until "Show article" is pressed: a click there
-              // selects the article's check, it does not push the reader open. Other tabs still open it.
-              if (tab !== "check") app.setReaderOpen(true);
+              // The Overview tab keeps its article text as it is: closed stays closed until "Show article" is
+              // pressed. Organisation and Hand-off open it, as a click there is a request to read the article.
+              if (tab === "org" || tab === "handoff") app.setReaderOpen(true);
             }}
           />
         </aside>
@@ -77,7 +76,6 @@ export function App() {
           <div className="scroll min-h-0 flex-1">
             {tab === "org" && <OrgTab />}
             {tab === "verdict" && <VerdictTab />}
-            {tab === "check" && <CheckTab />}
             {tab === "handoff" && <HandoffTab />}
           </div>
         </section>
@@ -115,8 +113,7 @@ function TopBar({ onModel, tab, owner }: { onModel: () => void; tab: Tab; owner:
       <nav className="flex h-full items-stretch gap-1 self-stretch">
         {!owner && <TabButton id="org" n={1} label="Organisation" active={tab === "org"} />}
         <TabButton id="verdict" n={owner ? 1 : 2} label="Overview" active={tab === "verdict"} />
-        <TabButton id="check" n={owner ? 2 : 3} label="Details" active={tab === "check"} />
-        <TabButton id="handoff" n={owner ? 3 : 4} label="Hand-off" active={tab === "handoff"} />
+        <TabButton id="handoff" n={owner ? 2 : 3} label="Hand-off" active={tab === "handoff"} />
       </nav>
       <div className="flex items-center justify-end gap-5">
       <button onClick={onModel} className="mono flex h-7 items-center gap-1.5 rounded-[6px] border border-white/30 px-2 text-[10.5px] uppercase tracking-wide text-white/85 hover:border-pink hover:text-pink" title="Model provider, prompts and recent calls">

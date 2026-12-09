@@ -1,56 +1,87 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronRight, CircleHelp, Cpu, Minus, Pencil, Plus, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, CircleHelp, Cpu, Minus, Pencil, Play, Plus, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { nodePath, post, type Letter, type VerdictFields, type VerdictProposal, type VerdictTexts, type VerdictVersion } from "../api";
-import { useAct, useApp, useStatus, useVerdictTexts } from "../hooks";
-import { Button, Chip, cx, Empty, ErrorNote, Spinner } from "./ui";
+import { useAct, useApp, useMe, useStatus, useVerdictTexts } from "../hooks";
+import { ArticleView, RegulationPanel } from "./CheckTab";
+import { Button, Chip, cx, Empty, ErrorNote, Segmented, Spinner } from "./ui";
 
 /**
- * Tab 2, Overview: the final verdict of one article next to its text, in the export's columns (rationale, functional
- * areas, processes impacted). The verdict is a stack of versions, newest on top. Only the newest can be edited, and
- * only by someone who may sign the article off; older versions are read-only for everyone. Each version marks what
- * changed against the one below it. Model versions are set apart, show the model's confidence, and count for the
- * export once someone confirmed them.
+ * Tab 2, Overview. At the head the regulation as a whole (how the company falls under it, open questions, the run).
+ * Below it the final verdict of one article next to its text, in the export's columns (rationale, functional areas,
+ * processes impacted), as a stack of versions, newest on top. Only the newest can be edited, and only by someone who
+ * may sign the article off; older versions are read-only for everyone. Each version marks what changed against the one
+ * below it; model versions are set apart and show the model's confidence.
  *
  * Who wrote the newest version decides what a re-check does. The model: its new version goes on top. A person: runs
  * over the whole regulation skip the article, it is re-checked here on its own, and the model's version waits on top
- * as a proposal to confirm or dismiss. The layered check behind the verdict is the Details tab.
+ * as a proposal to confirm or dismiss; confirming is only ever needed there.
+ *
+ * The Details view shows the layered check behind the verdict. It is offered while the model wrote the latest version
+ * or proposes one: after a person's edit the verdict no longer rests on the tree alone.
  */
 export function VerdictTab() {
+  return (
+    <div className="p-4">
+      <RegulationPanel />
+      <ArticleOverview />
+    </div>
+  );
+}
+
+function ArticleOverview() {
   const app = useApp();
+  const me = useMe().data;
   const q = useVerdictTexts(app.nodeId);
   const run = useStatus(app.regId).data?.run;
   const running = run?.status === "running";
+  const [view, setView] = useState<"verdict" | "details">("verdict");
   const recheck = useAct(() => post(`${nodePath(app.nodeId!)}/verdict-text/recheck`));
+  const check = useAct(() => post(`${nodePath(app.nodeId!)}/check`));
+  const verify = useAct((verified: boolean) => post(`${nodePath(app.nodeId!)}/verify`, { verified }));
 
-  if (!app.nodeId) return <div className="p-4"><Empty title="Select an article">Pick an article or annex in the table of contents. Its text appears on the left and the final verdict here.</Empty></div>;
-  if (!q.data) return <div className="p-6"><Spinner /></div>;
+  if (!app.nodeId) return <Empty title="Select an article">Pick an article or annex in the table of contents to see its final verdict here.</Empty>;
+  if (!q.data) return <div className="py-4"><Spinner /></div>;
   const v = q.data;
+  const details = view === "details" && v.detailsAvailable;
+  const mayWithdraw = !!me?.lead || v.verified?.by === me?.name;
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-2.5 pb-3">
+    <div className="border-t border-line pt-3">
+      <div className="flex flex-wrap items-center gap-2.5 pb-3">
         {v.checked && <VerdictMark letter={v.letter} size="lg" />}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[160px] flex-1">
           <div className="text-[16px] leading-tight">{v.label}</div>
           <div className="truncate text-[13px] text-ink-2">{v.title}</div>
         </div>
-        {v.verified && <span className="flex h-7 items-center gap-1 text-[12px] text-ink-2" title="Verified in the Details tab"><ShieldCheck size={13} /> Verified by {v.verified.by}</span>}
-        <Button size="sm" variant="ghost" onClick={() => app.setTab("check")} title="The check behind this verdict: company, units, functions and processes">Details <ChevronRight size={13} /></Button>
+        {v.detailsAvailable && (
+          <Segmented value={details ? "details" : "verdict"} onChange={setView}
+            options={[{ value: "verdict", label: "Verdict" }, { value: "details", label: "Details" }]} />
+        )}
+        {v.checked && (v.verified
+          ? (mayWithdraw
+            ? <Button size="sm" busy={verify.isPending} onClick={() => verify.mutate(false)} title="Click to withdraw the verification"><ShieldCheck size={13} /> Verified by {v.verified.by}</Button>
+            : <span className="flex h-7 items-center gap-1 text-[12px] text-ink-2"><ShieldCheck size={13} /> Verified by {v.verified.by}</span>)
+          : v.canEdit && <Button size="sm" variant="primary" busy={verify.isPending} onClick={() => verify.mutate(true)} title="Sign this article off"><Check size={13} /> Verify</Button>)}
       </div>
-      {v.editedBy && v.versions.length > 0 && (
-        <div className="mb-2 flex items-center gap-2 rounded-[6px] bg-panel px-2.5 py-1.5 text-[12px] text-ink-2">
-          <span className="min-w-0 flex-1">
-            {v.editedBy} wrote the latest version, so checks over the whole regulation skip this article.
-            {v.canEdit ? " Re-check it here: the model's new version arrives as a proposal to confirm or dismiss." : " Someone with edit rights can re-check it here."}
-          </span>
-          {v.canEdit && <Button size="sm" busy={recheck.isPending} disabled={running} onClick={() => recheck.mutate()} title={running ? "Wait until the current run has finished" : "Runs the model for this article only"}><RefreshCw size={12} /> Re-check with the model</Button>}
-        </div>
+      <ErrorNote error={verify.error ?? check.error ?? recheck.error} />
+      {details ? <ArticleView /> : (
+        <>
+          {v.editedBy && v.versions.length > 0 && (
+            <div className="mb-2 flex items-center gap-2 rounded-[6px] bg-panel px-2.5 py-1.5 text-[12px] text-ink-2">
+              <span className="min-w-0 flex-1">
+                {v.editedBy} wrote the latest version, so checks over the whole regulation skip this article{v.proposal ? "" : " and the Details view is closed"}.
+                {v.canEdit ? " Re-check it here: the model's new version arrives as a proposal to confirm or dismiss." : " Someone with edit rights can re-check it here."}
+              </span>
+              {v.canEdit && <Button size="sm" busy={recheck.isPending} disabled={running} onClick={() => recheck.mutate()} title={running ? "Wait until the current run has finished" : "Runs the model for this article only"}><RefreshCw size={12} /> Re-check with the model</Button>}
+            </div>
+          )}
+          {!v.checked || !v.versions.length ? (
+            <Empty title={running ? "The check is running" : "Not checked yet"}>
+              {running ? "The model's version for this article appears here once the run has passed it." : "Once this article has been checked, the model's version of its verdict appears here."}
+              {!running && !v.checked && me?.lead && <div className="mt-3"><Button busy={check.isPending} onClick={() => check.mutate()}><Play size={13} /> Check this article</Button></div>}
+            </Empty>
+          ) : <VersionStack data={v} />}
+        </>
       )}
-      <ErrorNote error={recheck.error} />
-      {!v.checked || !v.versions.length ? (
-        <Empty title={running ? "The check is running" : "Not checked yet"}>
-          {running ? "The model's version for this article appears here once the run has passed it." : "Once this article has been checked, the model's version of its verdict appears here."}
-        </Empty>
-      ) : <VersionStack data={v} />}
     </div>
   );
 }
@@ -87,7 +118,7 @@ function VersionStack({ data }: { data: VerdictTexts }) {
           canEdit={i === 0 && data.canEdit} open={open.has(v.version)} onToggle={() => toggle(v.version)} />
       ))}
       <div className="pt-1 text-[11.5px] text-ink-3">
-        Newest on top. <span className="rounded-[3px] border border-lav bg-panel px-1 text-ink-2"><Cpu size={10} className="inline" /> Model</span> marks a version the model wrote; the export takes it once someone confirmed it.
+        Newest on top; the export writes the newest. <span className="rounded-[3px] border border-lav bg-panel px-1 text-ink-2"><Cpu size={10} className="inline" /> Model</span> marks a version the model wrote.
         {" "}<mark className="rounded-[3px] bg-lav-soft px-0.5 text-ink">Highlighted</mark> is new against the version below, <del>struck through</del> was taken out.
         {" "}{data.canEdit ? "Only the newest version can be edited; saving adds a new version." : "Versions are read-only. The owner of the assessment and the owners of functions this article concerns can edit the newest one."}
       </div>
@@ -169,7 +200,7 @@ function ProposalCard({ data, p }: { data: VerdictTexts; p: VerdictProposal }) {
         <Author model by="model" confidence={p.confidence} />
         <span className="text-[12px] text-ink-3">· {when(p.at)} · {changesLabel(countChanges(latest, p))} against v{latest.version}</span>
         <span className="flex-1" />
-        <Chip tone="lav" title="Not part of the history until it is confirmed">Proposal</Chip>
+        <Chip tone="lav" title="The model would override a person's edit: not part of the history, nor of the export, until it is confirmed">Proposal</Chip>
       </div>
       <div className="border-t border-lav/60 px-3 py-2.5">
         <Fields f={p} before={latest} />
@@ -191,7 +222,6 @@ function VersionCard({ data, v, prev, latest, canEdit, open, onToggle }: {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<VerdictFields>(v);
   const save = useAct((f: VerdictFields) => post(`${nodePath(data.regNodeId)}/verdict-text`, { base: v.version, ...f }));
-  const confirm = useAct(() => post(`${nodePath(data.regNodeId)}/verdict-text/confirm`, { version: v.version }));
   const changes = useMemo(() => (prev ? countChanges(prev, v) : 0), [prev, v]);
   const unchanged = countChanges(v, { ...draft, rationale: draft.rationale.trim() }) === 0;
   const startEdit = () => { setDraft({ rationale: v.rationale, functions: [...v.functions], processes: [...v.processes] }); setEditing(true); if (!open) onToggle(); };
@@ -208,9 +238,7 @@ function VersionCard({ data, v, prev, latest, canEdit, open, onToggle }: {
           {prev && <span className="shrink-0 text-[11.5px] text-ink-3">· {changesLabel(changes)}</span>}
         </button>
         <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-        {v.model && !v.confirmed && <Chip tone="warn" title="The export passes over a model version until someone confirms it">Not confirmed</Chip>}
         {latest ? <Chip tone="ink">Latest</Chip> : <Chip tone="mute" title="Older versions cannot be edited">Read-only</Chip>}
-        {canEdit && v.model && !v.confirmed && !editing && <Button size="sm" variant="primary" busy={confirm.isPending} onClick={() => confirm.mutate()} title="The export takes this version once it is confirmed"><Check size={12} /> Confirm</Button>}
         {canEdit && !editing && <Button size="sm" variant="ghost" onClick={startEdit}><Pencil size={12} /> Edit</Button>}
         </span>
       </div>
@@ -236,7 +264,6 @@ function VersionCard({ data, v, prev, latest, canEdit, open, onToggle }: {
               <ErrorNote error={save.error} />
             </form>
           ) : <Fields f={v} before={prev} />}
-          {!editing && <div className="mt-1.5"><ErrorNote error={confirm.error} /></div>}
         </div>
       )}
     </div>

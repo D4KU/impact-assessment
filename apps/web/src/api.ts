@@ -56,18 +56,21 @@ export type ArticleTree = { regNodeId: string; label: string; title: string; che
 
 /**
  * The final verdict of an article (rationale, functional areas, processes), newest version first. Only the newest
- * can be edited, and an edit adds a version. A model version counts for the export once someone confirmed it. After
- * a person's edit, the model's next version waits as a proposal until it is confirmed or dismissed.
+ * can be edited, and an edit adds a version. After a person's edit, the model's next version waits as a proposal
+ * until it is confirmed or dismissed; that is the only confirmation there is.
  */
 export type VerdictFields = { rationale: string; functions: string[]; processes: string[] };
 export type VerdictVersion = VerdictFields & {
   version: number; letter: Letter; by: string; model: boolean; confidence: string | null; at: string;
-  confirmed: boolean; confirmedBy: string | null; confirmedAt: string | null;
+  /** who confirmed it, for a model version that came in as a proposal after a person's edit */
+  confirmedBy: string | null; confirmedAt: string | null;
 };
 export type VerdictProposal = VerdictFields & { letter: Letter; confidence: string | null; at: string };
 export type VerdictTexts = {
   regNodeId: string; label: string; title: string; checked: boolean; letter: Letter; verified: { by: string; at: string } | null;
   editedBy: string | null; canEdit: boolean; versions: VerdictVersion[]; proposal: VerdictProposal | null;
+  /** the model wrote the latest version or proposes one: the Details view (the check tree) is offered */
+  detailsAvailable: boolean;
   /** what the dropdowns offer: the functions of the units assessed and the process catalogue */
   options: { functions: string[]; processes: string[] };
 };

@@ -10,8 +10,8 @@
  *     someone with edit rights) yields a proposal. The proposal waits beside the stack until someone with edit
  *     rights confirms it (it becomes the next version) or dismisses it.
  *
- * A person's version counts as confirmed by writing it. A model version counts once someone with edit rights
- * confirmed it. The export writes the latest confirmed version and passes over model versions nobody confirmed.
+ * Confirming is only needed where the model would override a person's edit, which is the proposal. Every version on
+ * the stack counts; the export writes the latest one and passes over a proposal nobody confirmed.
  */
 import { prisma, type NodeVerdict, type RegNode } from "@hlia/db";
 import { loadContext, type Ctx } from "./context";
@@ -75,9 +75,6 @@ export const sameContent = (a: VerdictFields & { letter: string }, b: VerdictFie
 
 type Stored = Awaited<ReturnType<typeof prisma.verdictText.findMany>>[number];
 
-/** A person's version stands as written; a model version once someone confirmed it. */
-export const isConfirmed = (r: Pick<Stored, "by" | "decidedBy">) => r.by !== MODEL || !!r.decidedBy;
-
 /** The stack in order, newest first, and the proposal waiting beside it. */
 export function splitStack<T extends Pick<Stored, "status" | "version" | "by" | "createdAt" | "decidedBy">>(rows: T[]) {
   const current = rows.filter((r) => r.status === "current").sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
@@ -87,7 +84,6 @@ export function splitStack<T extends Pick<Stored, "status" | "version" | "by" | 
   return {
     current, pending, lastModel,
     editedBy: current[0] && current[0].by !== MODEL ? current[0].by : null,
-    lastConfirmed: current.find(isConfirmed) ?? null,
   };
 }
 
@@ -138,28 +134,34 @@ export async function editedArticles(regulationId: string): Promise<Set<string>>
   return new Set([...latest.values()].filter((r) => r.by !== MODEL).map((r) => r.regNodeId));
 }
 
-/** For the export: the latest confirmed version of each checked article, after its stack was brought in line. */
-export async function confirmedVersions(ctx: Ctx, rowsByNode: Map<string, NodeVerdict[]>) {
+/**
+ * For the export: the latest version of each checked article, after its stack was brought in line. A proposal
+ * waiting for confirmation is not part of the stack, so it is passed over.
+ */
+export async function latestVersions(ctx: Ctx, rowsByNode: Map<string, NodeVerdict[]>) {
   const running = await isRunning(ctx.regulation.id);
   const out = new Map<string, Stored>();
   for (const n of ctx.assessable) {
     const rows = rowsByNode.get(n.id) ?? [];
     if (!rows.length) continue;
-    const confirmed = splitStack(await sync(ctx, n, rows, running)).lastConfirmed;
-    if (confirmed) out.set(n.id, confirmed);
+    const latest = splitStack(await sync(ctx, n, rows, running)).current[0];
+    if (latest) out.set(n.id, latest);
   }
   return out;
 }
 
 export type VerdictVersion = VerdictFields & {
   version: number; letter: Letter; by: string; model: boolean; confidence: string | null; at: Date;
-  confirmed: boolean; confirmedBy: string | null; confirmedAt: Date | null;
+  /** who confirmed it, for a model version that came in as a proposal after a person's edit */
+  confirmedBy: string | null; confirmedAt: Date | null;
 };
 export type VerdictProposal = VerdictFields & { letter: Letter; confidence: string | null; at: Date };
 export type VerdictTexts = {
   regNodeId: string; label: string; title: string; checked: boolean; letter: Letter; verified: { by: string; at: Date } | null;
   /** the person who wrote the latest version, if it was not the model */
   editedBy: string | null;
+  /** the latest version, or the proposal on top of it, is the model's: the check tree is what it rests on */
+  detailsAvailable: boolean;
   canEdit: boolean;
   versions: VerdictVersion[]; proposal: VerdictProposal | null;
   options: { functions: string[]; processes: string[] };
@@ -168,7 +170,7 @@ export type VerdictTexts = {
 const fieldsOf = (v: Stored) => ({ letter: v.letter as Letter, rationale: v.rationale, functions: v.functions, processes: v.processes, confidence: v.confidence });
 const shape = (v: Stored): VerdictVersion => ({
   ...fieldsOf(v), version: v.version ?? 0, by: v.by, model: v.by === MODEL, at: v.createdAt,
-  confirmed: isConfirmed(v), confirmedBy: v.by === MODEL ? v.decidedBy : null, confirmedAt: v.by === MODEL ? v.decidedAt : null,
+  confirmedBy: v.by === MODEL ? v.decidedBy : null, confirmedAt: v.by === MODEL ? v.decidedAt : null,
 });
 
 async function load(regNodeId: string) {
@@ -194,7 +196,7 @@ export async function getVerdictTexts(regNodeId: string, actor: Actor): Promise<
   return {
     regNodeId, label: node.label, title: node.title, checked: rows.length > 0, letter: letterOf(tree),
     verified: review ? { by: review.verifiedBy, at: review.verifiedAt } : null,
-    editedBy, canEdit: rows.length > 0 && mayVerify(actor, tree),
+    editedBy, detailsAvailable: !!pending || current[0]?.by === MODEL, canEdit: rows.length > 0 && mayVerify(actor, tree),
     versions: current.map(shape), proposal: pending ? { ...fieldsOf(pending), at: pending.createdAt } : null,
     options: optionsOf(ctx),
   };
@@ -218,17 +220,6 @@ export async function addVersion(regNodeId: string, base: number, input: { ratio
   if (sameContent(latest, fields)) throw new HttpError(400, "Nothing changed.");
   await prisma.verdictText.create({ data: { regulationId: l.node.regulationId, regNodeId, version: base + 1, by: actor.name, ...fields } })
     .catch(() => { throw new HttpError(409, "Someone saved a newer version a moment ago. Reload to see it."); });
-  return getVerdictTexts(regNodeId, actor);
-}
-
-/** Confirms the latest version where the model wrote it, so the export takes it. */
-export async function confirmVersion(regNodeId: string, version: number, actor: Actor) {
-  const l = await load(regNodeId);
-  requireEdit(actor, l);
-  const latest = (await stackOf(regNodeId)).current[0];
-  if (!latest || latest.version !== version) throw new HttpError(409, `Version ${latest?.version ?? 0} is the latest now; only the latest version can be confirmed. Reload to see it.`);
-  if (isConfirmed(latest)) throw new HttpError(409, "This version is confirmed already.");
-  await prisma.verdictText.update({ where: { id: latest.id }, data: { decidedBy: actor.name, decidedAt: new Date() } });
   return getVerdictTexts(regNodeId, actor);
 }
 

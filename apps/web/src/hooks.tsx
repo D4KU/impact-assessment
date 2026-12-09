@@ -2,7 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { get, getUser, nodePath, setUser, type ArticleTree, type Me, type Handoff, type Meta, type Org, type Question, type RegNode, type Regulation, type Scope, type Status, type TocNode, type VerdictTexts } from "./api";
 
-export type Tab = "org" | "verdict" | "check" | "handoff";
+export type Tab = "org" | "verdict" | "handoff";
 
 type AppState = {
   regId: string; setRegId: (id: string) => void;
@@ -10,9 +10,9 @@ type AppState = {
   tab: Tab; setTab: (t: Tab) => void;
   /** whether the article text is shown; starts closed, as nothing is picked yet */
   readerOpen: boolean; setReaderOpen: (open: boolean) => void;
-  /** opens an article in the reader and in the Details tab */
+  /** opens an article in the Overview tab; the article text stays open or closed as it is */
   openArticle: (id: string) => void;
-  /** regulation whose facts the Organisation tab should scroll to; set by the pointer line in the Details tab */
+  /** regulation whose facts the Organisation tab should scroll to; set by the pointer line in the Overview tab */
   orgFocus: string | null; setOrgFocus: (id: string | null) => void;
   /** the acting person (no login in the prototype: chosen in the top bar) */
   userId: string; setUserId: (id: string) => void;
@@ -31,7 +31,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   // what a person may see differs, so everything is fetched again for the new person
   const setUserId = (id: string) => { setUser(id); setUid(id); void qc.invalidateQueries(); };
-  const openArticle = (id: string) => { setNodeId(id); setTab("check"); setReaderOpen(true); };
+  const openArticle = (id: string) => { setNodeId(id); setTab("verdict"); };
   const showRegulationFacts = () => { setOrgFocus(regId); setTab("org"); };
   return <Ctx.Provider value={{ regId, setRegId, nodeId, setNodeId, tab, setTab, readerOpen, setReaderOpen, openArticle, orgFocus, setOrgFocus, showRegulationFacts, userId, setUserId }}>{children}</Ctx.Provider>;
 }

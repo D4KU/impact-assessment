@@ -1,25 +1,28 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, ChevronRight, CircleHelp, Pause, Play, RefreshCw, RotateCcw, ScrollText, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleHelp, Pause, Play, RefreshCw, RotateCcw, ScrollText } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { get, nodePath, post, type ArticleTree, type LlmCall, type Question, type Scope, type TreeNode } from "../api";
 import { useAct, useApp, useArticleTree, useMe, useOrg, useQuestions, useRegulations, useScope, useStatus } from "../hooks";
 import { Button, Chip, cx, Empty, ErrorNote, Menu, Modal, Spinner, StateMark } from "./ui";
 
-/** Tab 3, Details: the layered check behind the Overview tab. Company first, then business units, functions and processes, as a tree a person can correct. */
-export function CheckTab() {
+/**
+ * The regulation as a whole, at the head of the Overview tab: how the company falls under it, the open questions, and
+ * the run over all articles. The layered check of one article is `ArticleView`, the Details view in the Overview tab.
+ */
+export function RegulationPanel() {
   const app = useApp();
   const org = useOrg().data;
   const scope = useScope(app.regId).data;
   const hasScope = !!scope && !scope.none;
 
   const me = useMe().data;
-  if (!org || !scope || !me) return <div className="p-6"><Spinner /></div>;
+  if (!org || !scope || !me) return <div className="pb-3"><Spinner /></div>;
   // a function owner reads results and decides on their own rows; running the check is for the lead
   if (!me.lead) {
     return (
-      <div className="p-4">
+      <div className="pb-3">
         <OpenQuestions enabled={hasScope} />
-        {hasScope ? <ArticleView /> : <Empty title="Not checked yet">The owner of the assessment has not started the check for this regulation.</Empty>}
+        {!hasScope && <Empty title="Not checked yet">The owner of the assessment has not started the check for this regulation.</Empty>}
       </div>
     );
   }
@@ -27,7 +30,7 @@ export function CheckTab() {
   const missing = org.pending > 0 ? `${org.pending} proposals from documents still wait for review.` : !org.units.some((u) => u.kind === "unit" && u.inScope) ? "No business unit is in scope yet." : null;
   if (!hasScope && missing) {
     return (
-      <div className="p-6">
+      <div className="pb-3">
         <Empty title="The organisation is not ready for a check">
           {missing} The check reads the company's structure, functions, processes and facts as they stand.
           <div className="mt-3"><Button variant="primary" onClick={() => app.setTab("org")}>Go to Organisation</Button></div>
@@ -36,18 +39,15 @@ export function CheckTab() {
     );
   }
   return (
-    <div className="p-4">
+    <div className="pb-2">
       <RegulationFactsPointer scope={hasScope ? scope : null} />
       <OpenQuestions enabled={hasScope} />
       {hasScope && (
-        <>
-          <div className="mb-3 mt-2 flex min-h-8 items-center gap-2">
-            <RegulationFactsLink scope={scope} />
-            <span className="flex-1" />
-            <RunStatus />
-          </div>
-          <ArticleView />
-        </>
+        <div className="mt-2 flex min-h-8 items-center gap-2">
+          <RegulationFactsLink scope={scope} />
+          <span className="flex-1" />
+          <RunStatus />
+        </div>
       )}
     </div>
   );
@@ -191,7 +191,7 @@ function QuestionCard({ q }: { q: Question }) {
 
 // ------------------------------------------------------------ run over all articles: one status line
 
-/** In the Details tab, where an answer makes a re-check due; there without the menu. */
+/** At the head of the Overview tab, where an answer makes a re-check due; there without the menu. */
 export function RunStatus({ menu = true }: { menu?: boolean }) {
   const app = useApp();
   const status = useStatus(app.regId).data;
@@ -255,7 +255,11 @@ const HEADLINE: Record<string, (c: string) => string> = {
 const signature = (n: TreeNode): string => `${n.key}=${n.ai?.state ?? ""}|${n.ai?.reason ?? ""}|${n.effective};` + n.children.map(signature).join("");
 const rowsOf = (n: TreeNode): TreeNode[] => [n, ...n.children.flatMap(rowsOf)];
 
-function ArticleView() {
+/**
+ * Details view of one article: company, business units, functions and processes as a tree a person can correct.
+ * Shown inside the Overview tab, which carries the article's title and its verification.
+ */
+export function ArticleView() {
   const app = useApp();
   const status = useStatus(app.regId).data;
   const live = status?.run?.status === "running";
@@ -275,34 +279,24 @@ function ArticleView() {
       ? `Checked again at ${time}: the model's verdict or reason changed in ${changed} row${changed === 1 ? "" : "s"}.`
       : `Checked again at ${time}: the model gave the same verdict and reasons. Nothing it rests on has changed since the last check.` });
   });
-  const verify = useAct((verified: boolean) => post(`${nodePath(app.nodeId!)}/verify`, { verified }));
   const me = useMe().data;
   const lead = !!me?.lead;
 
   if (!app.nodeId) return <Empty title="Select an article">Pick an article or annex in the table of contents to see its check.</Empty>;
   if (!q.data) return <Spinner />;
   const a = q.data;
-  const myVerification = a.verified?.by === me?.name;
   return (
     <div>
       <div className="flex items-start gap-1.5 pb-2">
-        <div className="min-w-0 flex-1">
-          <div className="text-[16px] leading-tight">{a.label}</div>
-          <div className="truncate text-[13px] text-ink-2">{a.title}</div>
-        </div>
+        <span className="min-w-0 flex-1 pt-1.5 text-[12px] text-ink-3">The check behind the verdict, layer by layer.</span>
         {a.checked && <button onClick={() => setTrace(true)} title="What the model was asked and what it answered for this article" className="flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-panel-2 hover:text-ink"><ScrollText size={14} /></button>}
         {a.checked && lead && (
           <Button size="sm" variant="ghost" className={cx(a.stale && "text-warn")} busy={recheck.isPending} onClick={() => recheck.mutate()} title={a.stale ? "A fact this check rests on has changed since it ran" : "Run the model again for this article"}>
             <RefreshCw size={12} /> {a.stale ? "Re-check · facts changed" : "Re-check"}
           </Button>
         )}
-        {a.checked && (a.canVerify || a.verified) && (a.verified
-          ? (lead || myVerification
-            ? <Button size="sm" onClick={() => verify.mutate(false)} title="Click to withdraw the verification"><ShieldCheck size={13} /> Verified by {a.verified.by}</Button>
-            : <span className="flex h-7 items-center gap-1 text-[12px] text-ink-2"><ShieldCheck size={13} /> Verified by {a.verified.by}</span>)
-          : <Button size="sm" variant="primary" busy={verify.isPending} onClick={() => verify.mutate(true)} title="Verify this article"><Check size={13} /> Verify</Button>)}
       </div>
-      <ErrorNote error={recheck.error ?? verify.error} />
+      <ErrorNote error={recheck.error} />
       {note?.id === a.regNodeId && <div className="mb-2 rounded-[6px] bg-panel px-2.5 py-1.5 text-[12px] text-ink-2">{note.text}</div>}
       {!a.checked ? (
         <Empty title="Not checked yet">

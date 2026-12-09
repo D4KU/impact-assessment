@@ -7,7 +7,7 @@ import { Button, cx, ErrorNote, FactChip } from "./ui";
 /**
  * What the company is under one regulation, as plain sentences ("is a provider through …").
  * They live with the other company facts in the Organisation tab, in a group per regulation, because they are
- * conclusions about that regulation and not observations about the company. The Details tab only points here.
+ * conclusions about that regulation and not observations about the company. The Overview tab only points here.
  */
 export function RegulationFactGroups({ company }: { company: string }) {
   const regs = (useRegulations().data ?? []).filter((r) => r.scoped);
@@ -22,7 +22,7 @@ function Group({ regId, name, company }: { regId: string; name: string; company:
   const box = useRef<HTMLDivElement>(null);
   const loaded = !!scope && !scope.none;
   const focused = app.orgFocus === regId;
-  // arriving from the Details tab: bring the group into view and mark it for a moment
+  // arriving from the Overview tab: bring the group into view and mark it for a moment
   useEffect(() => {
     if (!focused || !loaded) return;
     box.current?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -38,7 +38,7 @@ function Group({ regId, name, company }: { regId: string; name: string; company:
         What the facts above mean under this regulation. The model derives these sentences from the scope and definition articles, and every article check reads them. Correct one if it is wrong.
       </p>
       {scope.facts.map((f) => <RegulationFactRow key={f.id} fact={f} />)}
-      {!scope.facts.length && <div className="py-1 text-[12.5px] text-ink-3">The company facts do not yet say how {company} falls under this regulation. See the open questions in the Details tab, or add a statement.</div>}
+      {!scope.facts.length && <div className="py-1 text-[12.5px] text-ink-3">The company facts do not yet say how {company} falls under this regulation. See the open questions in the Overview tab, or add a statement.</div>}
       <form className="mt-2 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if (text.trim()) add.mutate(undefined, { onSuccess: () => setText("") }); }}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Add a statement, for example: ${company} is also an importer`} className="h-8 flex-1 rounded-[6px] border border-line bg-paper px-2 text-[13px] outline-none focus:border-ink" />
         <Button size="md" busy={add.isPending} disabled={!text.trim()}><Plus size={13} /> Add</Button>

@@ -1,28 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { cleanList, isConfirmed, sameContent, splitStack } from "./verdict-text";
+import { cleanList, sameContent, splitStack } from "./verdict-text";
 
 const at = (min: number) => new Date(Date.UTC(2026, 11, 9, 10, min));
 const row = (version: number | null, by: string, status = "current", decidedBy: string | null = null, min = version ?? 99) =>
   ({ version, by, status, decidedBy, createdAt: at(min) });
 
-describe("isConfirmed", () => {
-  it("counts a person's version as written and a model version only once confirmed", () => {
-    expect(isConfirmed({ by: "David", decidedBy: null })).toBe(true);
-    expect(isConfirmed({ by: "model", decidedBy: null })).toBe(false);
-    expect(isConfirmed({ by: "model", decidedBy: "David" })).toBe(true);
-  });
-});
-
 describe("splitStack", () => {
-  it("passes over an unconfirmed model version on top for the export", () => {
-    const s = splitStack([row(1, "model", "current", "David"), row(2, "Clara Fischer"), row(3, "model")]);
+  it("puts the newest version first, whoever wrote it", () => {
+    const s = splitStack([row(1, "model"), row(2, "Clara Fischer"), row(3, "model", "current", "David")]);
     expect(s.current.map((r) => r.version)).toEqual([3, 2, 1]);
-    expect(s.lastConfirmed?.version).toBe(2);
     expect(s.editedBy).toBeNull();
-  });
-
-  it("has nothing confirmed when the model wrote every version and nobody confirmed one", () => {
-    expect(splitStack([row(1, "model"), row(2, "model")]).lastConfirmed).toBeNull();
   });
 
   it("names the person who wrote the latest version and keeps the proposal apart", () => {
