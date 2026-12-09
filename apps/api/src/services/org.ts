@@ -395,7 +395,7 @@ export async function resetAll() {
   hiddenSamples.document.clear();
   hiddenDocuments.clear();
   await prisma.$transaction([
-    prisma.nodeVerdict.deleteMany(), prisma.articleReview.deleteMany(), prisma.run.deleteMany(), prisma.scopeCheck.deleteMany(),
+    prisma.nodeVerdict.deleteMany(), prisma.articleReview.deleteMany(), prisma.verdictText.deleteMany(), prisma.run.deleteMany(), prisma.scopeCheck.deleteMany(),
     prisma.llmCall.deleteMany(),
     prisma.fact.deleteMany(), prisma.sop.deleteMany(), prisma.process.deleteMany(), prisma.orgFunction.deleteMany(),
     prisma.document.deleteMany(), prisma.orgUnit.deleteMany(),

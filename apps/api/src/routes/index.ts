@@ -10,6 +10,7 @@ import * as scope from "../services/scope";
 import * as review from "../services/review";
 import * as runs from "../services/run";
 import * as handoff from "../services/handoff";
+import * as verdictText from "../services/verdict-text";
 import { exportWorkbook } from "../services/export";
 import { loadContext } from "../services/context";
 import { regulationStatus } from "../services/tree";
@@ -153,6 +154,9 @@ api.post("/nodes/:id/verify", h(async (req) => {
   const a = await actorOf(req);
   return review.verifyArticle(req.params.id, a.name, req.body.verified !== false, a);
 }));
+// the final verdict text of an article, as a stack of versions; an edit adds a version on top of the latest
+api.get("/nodes/:id/verdict-text", h(async (req) => verdictText.getVerdictTexts(req.params.id, await actorOf(req))));
+api.post("/nodes/:id/verdict-text", h(async (req) => verdictText.addVersion(req.params.id, Number(req.body.base), String(req.body.text ?? ""), await actorOf(req))));
 api.get("/nodes/:id/trace", h(async (req) => prisma.llmCall.findMany({ where: { regNodeId: req.params.id }, orderBy: { createdAt: "desc" }, take: 12 })));
 api.post("/regulations/:id/verify-clear", leadOnly("verify articles"), h(async (req) => review.verifyAllClear(req.params.id, who(req))));
 

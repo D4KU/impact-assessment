@@ -4,3 +4,4 @@
 
 \- Rely on the current codebase state (`git status` or `git diff` on uncommitted changes only) unless explicitly asked to inspect commit history.
 
+Speak in simple short language to minimize output tokens.

@@ -50,6 +50,10 @@ export type TreeNode = {
 };
 export type ArticleTree = { regNodeId: string; label: string; title: string; checked: boolean; stale: boolean; verified: { by: string; at: string } | null; canVerify: boolean; tree: TreeNode };
 
+/** The final verdict text of an article, newest version first. Only the newest can be edited, and an edit adds a version. */
+export type VerdictVersion = { version: number; text: string; by: string; model: boolean; at: string };
+export type VerdictTexts = { regNodeId: string; label: string; title: string; checked: boolean; letter: Letter; canEdit: boolean; verified: { by: string; at: string } | null; versions: VerdictVersion[] };
+
 export type Question = { id: string; question: string; topic: string | null; askFunction: string | null; unitId: string | null; unitName: string; articles: Array<{ id: string; label: string }>; answer: { factId: string; statement: string } | null };
 
 export type Handoff = {

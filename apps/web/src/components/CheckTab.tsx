@@ -5,7 +5,7 @@ import { get, nodePath, post, type ArticleTree, type LlmCall, type Question, typ
 import { useAct, useApp, useArticleTree, useMe, useOrg, useQuestions, useRegulations, useScope, useStatus } from "../hooks";
 import { Button, Chip, cx, Empty, ErrorNote, Menu, Modal, Spinner, StateMark } from "./ui";
 
-/** Tab 2: the layered check. Company first, then business units, functions and processes, as a tree a person can correct. */
+/** Tab 3: the layered check, the detail behind the Verdicts tab. Company first, then business units, functions and processes, as a tree a person can correct. */
 export function CheckTab() {
   const app = useApp();
   const org = useOrg().data;

@@ -169,6 +169,22 @@ model ArticleReview {
   verifiedAt   DateTime @default(now())
 }
 
+// The final verdict text of one article, as a stack of versions. Version 1 is the model's proposal, built from the
+// check the way the export writes it. A person never changes a version: an edit adds the next one. When the check
+// changes, its new proposal is added on top as well, so the history stays complete.
+model VerdictText {
+  id           String   @id @default(cuid())
+  regulationId String
+  regNodeId    String
+  version      Int
+  text         String
+  by           String // "model" or the name of the person who wrote it
+  createdAt    DateTime @default(now())
+
+  @@unique([regNodeId, version])
+  @@index([regulationId])
+}
+
 model LlmCall {
   id            String   @id @default(cuid())
   task          String

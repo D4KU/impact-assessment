@@ -1,8 +1,8 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { get, getUser, nodePath, setUser, type ArticleTree, type Me, type Handoff, type Meta, type Org, type Question, type RegNode, type Regulation, type Scope, type Status, type TocNode } from "./api";
+import { get, getUser, nodePath, setUser, type ArticleTree, type Me, type Handoff, type Meta, type Org, type Question, type RegNode, type Regulation, type Scope, type Status, type TocNode, type VerdictTexts } from "./api";
 
-export type Tab = "org" | "check" | "handoff";
+export type Tab = "org" | "verdict" | "check" | "handoff";
 
 type AppState = {
   regId: string; setRegId: (id: string) => void;
@@ -49,6 +49,7 @@ export const useStatus = (regId: string) =>
   useQuery({ queryKey: ["status", regId], queryFn: () => get<Status>(`/regulations/${regId}/status`), refetchInterval: (q) => (q.state.data?.run?.status === "running" ? 1000 : false) });
 export const useArticleTree = (id: string | null, live: boolean) =>
   useQuery({ queryKey: ["tree", id], queryFn: () => get<ArticleTree>(`${nodePath(id!)}/tree`), enabled: !!id, refetchInterval: live ? 1500 : false });
+export const useVerdictTexts = (id: string | null) => useQuery({ queryKey: ["verdict-text", id], queryFn: () => get<VerdictTexts>(`${nodePath(id!)}/verdict-text`), enabled: !!id });
 export const useQuestions = (regId: string, enabled = true) => useQuery({ queryKey: ["questions", regId], queryFn: () => get<Question[]>(`/regulations/${regId}/questions`), enabled });
 export const useHandoff = (regId: string, enabled: boolean) => useQuery({ queryKey: ["handoff", regId], queryFn: () => get<Handoff>(`/regulations/${regId}/handoff`), enabled });
 

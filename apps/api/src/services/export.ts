@@ -8,8 +8,8 @@ import { prisma } from "@hlia/db";
 import { factText, loadContext } from "./context";
 import { openQuestions } from "./review";
 import { buildTree, letterOf, rowsByArticle, walk } from "./tree";
+import { summarize, VERDICT } from "./verdict-text";
 
-const VERDICT: Record<string, string> = { A: "Applicable", NA: "Not Applicable", "?": "Needs information", "-": "Not checked" };
 const INK = "FF240032", PANEL = "FFEDECF0", LINE = "FFD3CCD6", ACCENT = "FFC4A3FE";
 
 export async function exportWorkbook(regulationId: string): Promise<Buffer> {
@@ -58,7 +58,6 @@ export async function exportWorkbook(regulationId: string): Promise<Buffer> {
     const tree = buildTree(ctx, rows);
     const letter = letterOf(tree);
     const review = reviews.get(n.id);
-    const fns: string[] = [], lead: string[] = [], procs: string[] = [], unitReasons: string[] = [];
     walk(tree, (t, parents) => {
       if (rows.length && !t.blocked && (t.ai || t.human)) {
         detail.addRow([
@@ -69,18 +68,9 @@ export async function exportWorkbook(regulationId: string): Promise<Buffer> {
           review?.verifiedBy ?? "", review?.verifiedAt.toISOString() ?? "",
         ]);
       }
-      if (t.blocked || t.effective !== "applies") return;
-      if (t.layer === "unit") unitReasons.push(`${t.label}: ${t.human && t.ai?.state !== "applies" ? `set by ${t.human.by}${t.human.comment ? ` (${t.human.comment})` : ""}` : t.ai?.reason ?? ""}`);
-      if (t.layer === "function") { if (!fns.includes(t.label)) fns.push(t.label); if (t.extra?.lead && !lead.includes(t.label)) lead.push(t.label); }
-      if (t.layer === "process") {
-        const sops = (t.extra?.sops ?? []).map((s: any) => s.id).join(", ");
-        const text = `${t.label}${sops ? ` (${sops})` : ""}`;
-        if (!procs.includes(text)) procs.push(text);
-      }
     });
-    const companyReason = tree.human && tree.ai?.state !== tree.human.state ? `Decided by ${tree.human.by}${tree.human.comment ? `: ${tree.human.comment}` : ""}. Model: ${tree.ai?.reason ?? ""}` : tree.ai?.reason ?? "";
-    const rationale = letter === "A" ? [companyReason, ...unitReasons].filter(Boolean).join("\n") : companyReason;
-    const row = ws.addRow([n.label, n.title, VERDICT[letter], letter === "-" ? "" : letter, rationale, (lead.length ? lead : fns).join("\n"), procs.join("\n")]);
+    const { rationale, functions, processes } = summarize(ctx, rows);
+    const row = ws.addRow([n.label, n.title, VERDICT[letter], letter === "-" ? "" : letter, rationale, functions.join("\n"), processes.join("\n")]);
     if (letter === "NA") row.eachCell((c) => { c.font = { color: { argb: "FF7A6B80" } }; });
   }
   for (const sheet of [ws, detail]) {

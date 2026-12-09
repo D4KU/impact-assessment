@@ -6,6 +6,7 @@ import { Library } from "./components/Library";
 import { Reader } from "./components/Reader";
 import { OrgTab } from "./components/OrgTab";
 import { CheckTab } from "./components/CheckTab";
+import { VerdictTab } from "./components/VerdictTab";
 import { HandoffTab } from "./components/HandoffTab";
 import { ModelDrawer } from "./components/ModelDrawer";
 import { ResizeHandle } from "./components/ResizeHandle";
@@ -27,14 +28,18 @@ export function App() {
   const [rightW, setRightW] = useStoredNumber("hlia.rightWidth", 600);
   const me = useMe().data;
   const owner = !!me && !me.lead;
-  // a function owner has no Organisation tab
-  const tab: Tab = owner && app.tab === "org" ? "check" : app.tab;
+  // a function owner has no Organisation tab: they start on the verdicts
+  const tab: Tab = owner && app.tab === "org" ? "verdict" : app.tab;
   // the article text stays in place on every tab, so the layout does not jump when switching tabs
   const showReader = app.readerOpen;
   // a run raises questions while nobody clicks anything: fetch them again when it starts, pauses or ends
   const qc = useQueryClient();
   const runState = useStatus(app.regId).data?.run?.status;
-  useEffect(() => { void qc.invalidateQueries({ queryKey: ["questions", app.regId] }); }, [runState, app.regId, qc]);
+  // and its articles get their proposals: fetch the verdict texts again too
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: ["questions", app.regId] });
+    void qc.invalidateQueries({ queryKey: ["verdict-text"] });
+  }, [runState, app.regId, qc]);
 
   return (
     <div className="flex h-full flex-col">
@@ -71,6 +76,7 @@ export function App() {
           )}
           <div className="scroll min-h-0 flex-1">
             {tab === "org" && <OrgTab />}
+            {tab === "verdict" && <VerdictTab />}
             {tab === "check" && <CheckTab />}
             {tab === "handoff" && <HandoffTab />}
           </div>
@@ -108,8 +114,9 @@ function TopBar({ onModel, tab, owner }: { onModel: () => void; tab: Tab; owner:
       </div>
       <nav className="flex h-full items-stretch gap-1 self-stretch">
         {!owner && <TabButton id="org" n={1} label="Organisation" active={tab === "org"} />}
-        <TabButton id="check" n={owner ? 1 : 2} label="Check" active={tab === "check"} />
-        <TabButton id="handoff" n={owner ? 2 : 3} label="Hand-off" active={tab === "handoff"} />
+        <TabButton id="verdict" n={owner ? 1 : 2} label="Verdicts" active={tab === "verdict"} />
+        <TabButton id="check" n={owner ? 2 : 3} label="Check" active={tab === "check"} />
+        <TabButton id="handoff" n={owner ? 3 : 4} label="Hand-off" active={tab === "handoff"} />
       </nav>
       <div className="flex items-center justify-end gap-5">
       <button onClick={onModel} className="mono flex h-7 items-center gap-1.5 rounded-[6px] border border-white/30 px-2 text-[10.5px] uppercase tracking-wide text-white/85 hover:border-pink hover:text-pink" title="Model provider, prompts and recent calls">
