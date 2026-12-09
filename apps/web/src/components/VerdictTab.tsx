@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, CircleHelp, Cpu, Minus, Pencil, Play, Plus, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { nodePath, post, type Letter, type VerdictFields, type VerdictProposal, type VerdictTexts, type VerdictVersion } from "../api";
 import { useAct, useApp, useMe, useScope, useStatus, useVerdictTexts } from "../hooks";
-import { ArticleView, RegulationPanel } from "./CheckTab";
+import { ArticleView, RegulationPanel, RunStatus } from "./CheckTab";
 import { Button, Chip, cx, Empty, ErrorNote, Segmented, Spinner } from "./ui";
 
 /**
@@ -47,12 +47,14 @@ function ArticleOverview() {
         if (!before || !after) return;
         const unchanged = after.versions[0]?.version === before.versions[0]?.version && (after.proposal?.at ?? null) === (before.proposal?.at ?? null);
         if (!unchanged) return;
-        const lastModel = before.proposal ? "the waiting proposal" : (() => { const m = before.versions.find((x) => x.model); return m ? `v${m.version}` : "its last version"; })();
+        const lastModel = before.proposal ? "the waiting proposal" : (() => { const m = before.versions.find((x) => x.model) ?? before.versions[0]; return m ? `v${m.version}` : "its last version"; })();
         setSameNote({ nodeId: after.regNodeId, text: `The model's check gives the same result as ${lastModel}. Nothing new to propose.` });
       },
     });
   };
   const check = useAct(() => post(`${nodePath(app.nodeId!)}/check`));
+  const scope = useScope(app.regId).data;
+  const hasScope = !!scope && !scope.none;
 
   if (!app.nodeId) return <Empty title="Select an article">Pick an article or annex in the table of contents to see its final verdict here.</Empty>;
   if (!q.data) return <div className="py-4"><Spinner /></div>;
@@ -63,14 +65,18 @@ function ArticleOverview() {
       <div className="flex flex-wrap items-center gap-2.5 pb-3">
         {(v.checked || v.versions.length > 0) && <VerdictMark letter={v.letter} size="lg" />}
         <div className="min-w-[160px] flex-1">
-          <div className="text-[16px] leading-tight">{v.label}</div>
+          <div className="flex items-center gap-2 text-[16px] leading-tight">
+            {v.label}
+            {(v.checked || v.versions.length > 0) && (v.verified
+              ? <Chip tone="ink" title={`Verified by ${v.verified.by}, ${new Date(v.verified.at).toLocaleString()}`}><ShieldCheck size={11} className="mr-1" /> Verified</Chip>
+              : <Chip tone="mute" title="Nobody has verified this article yet">Not verified</Chip>)}
+          </div>
           <div className="truncate text-[13px] text-ink-2">{v.title}</div>
         </div>
         {v.detailsAvailable && (
           <Segmented value={details ? "details" : "verdict"} onChange={setView}
             options={[{ value: "verdict", label: "Verdict" }, { value: "details", label: "Details" }]} />
         )}
-        {v.verified && <span className="flex h-7 items-center gap-1 text-[12px] text-ink-2"><ShieldCheck size={13} /> Verified by {v.verified.by}</span>}
         {/* the model wrote the latest version: the owner of the assessment can run it again for this article alone */}
         {v.checked && !v.editedBy && me?.lead && (
           <Button size="sm" variant="ghost" busy={recheck.isPending} disabled={running} onClick={runRecheck}
@@ -78,6 +84,8 @@ function ArticleOverview() {
             <RefreshCw size={12} /> Re-check
           </Button>
         )}
+        {/* the actions for the whole regulation (run status, the "..." menu), moved here from their own row */}
+        {me?.lead && hasScope && <span className="flex items-center gap-2"><RunStatus align="left" /></span>}
       </div>
       <ErrorNote error={check.error ?? recheck.error} />
       {sameNote?.nodeId === app.nodeId && (
@@ -314,6 +322,9 @@ function VersionCard({ data, v, prev, latest, canEdit, open, onToggle }: {
   const app = useApp();
   const changes = useMemo(() => (prev ? countChanges(prev, v) : 0), [prev, v]);
   const startEdit = () => { setEditing(true); if (!open) onToggle(); };
+  // the model's only version can be taken over as it stands: it becomes the person's, and the article is verified
+  const canVerify = canEdit && v.model && data.versions.length === 1 && !data.proposal;
+  const verify = useAct(() => post(`${nodePath(data.regNodeId)}/verdict-text/verify`));
 
   return (
     <div className={cx("rounded-[10px] border", latest ? "border-ink" : v.model ? "border-lav" : "border-line", v.model && "bg-panel")}>
@@ -328,9 +339,11 @@ function VersionCard({ data, v, prev, latest, canEdit, open, onToggle }: {
         </button>
         <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
         {latest ? <Chip tone="ink">Latest</Chip> : <Chip tone="mute" title="Older versions cannot be edited">Read-only</Chip>}
+        {canVerify && !editing && <Button size="sm" variant="ghost" busy={verify.isPending} onClick={() => verify.mutate()} title="Take over this version as it stands: it becomes yours and the article counts as verified"><ShieldCheck size={12} /> Verify</Button>}
         {canEdit && !editing && <Button size="sm" variant="ghost" onClick={startEdit}><Pencil size={12} /> Edit</Button>}
         </span>
       </div>
+      {verify.error && <div className="px-3 pb-2"><ErrorNote error={verify.error} /></div>}
       {open && (
         <div className={cx("border-t px-3 py-2.5", v.model ? "border-lav/60" : "border-line")}>
           {editing ? (

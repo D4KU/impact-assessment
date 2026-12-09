@@ -103,23 +103,6 @@ export async function verifyArticle(regNodeId: string, by: string, verified: boo
   return getArticleTree(regNodeId, actor);
 }
 
-/** Verifies every checked article whose model verdict nobody changed and that has no open question. */
-export async function verifyAllClear(regulationId: string, by: string) {
-  const ctx = await loadContext(regulationId);
-  const rows = await prisma.nodeVerdict.findMany({ where: { regulationId } });
-  const reviewed = new Set((await prisma.articleReview.findMany({ where: { regulationId } })).map((r) => r.regNodeId));
-  let count = 0;
-  for (const n of ctx.assessable) {
-    const mine = rows.filter((r) => r.regNodeId === n.id);
-    if (!mine.length || reviewed.has(n.id) || mine.some((r) => r.stale)) continue;
-    const company = mine.find((r) => r.key === "company");
-    // only the clear "does not apply" cases with high confidence qualify for bulk verification
-    if (!company || (company.humanState ?? company.aiState) !== "not" || company.confidence !== "high") continue;
-    await prisma.articleReview.create({ data: { regNodeId: n.id, regulationId, verifiedBy: by } });
-    count++;
-  }
-  return { verified: count };
-}
 
 /**
  * A new or changed fact can change any verdict that rests on it: the rows whose step was shown it.

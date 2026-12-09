@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Check, ChevronDown, ChevronRight, Pencil, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw } from "lucide-react";
 import type { ArticleStatus, Letter, TocNode } from "../api";
 import { useApp, useRegulations, useStatus, useToc } from "../hooks";
 import { cx } from "./ui";
@@ -15,7 +15,7 @@ export function LetterBadge({ letter }: { letter: Letter }) {
 }
 
 /** Left column: the regulation library, and under the selected regulation its table of contents with verdicts. */
-export function Library({ readerOpen, onToggleReader, onSelectArticle }: { readerOpen: boolean; onToggleReader: () => void; onSelectArticle: (id: string) => void }) {
+export function Library({ onCollapse, onSelectArticle }: { onCollapse: () => void; onSelectArticle: (id: string) => void }) {
   const app = useApp();
   const regs = useRegulations().data ?? [];
   const toc = useToc(app.regId).data ?? [];
@@ -105,7 +105,12 @@ export function Library({ readerOpen, onToggleReader, onSelectArticle }: { reade
   return (
     <>
       <div className="border-b border-line px-3 pb-2 pt-3">
-        <div className="eyebrow pb-1.5">Regulations</div>
+        <div className="flex items-center justify-between pb-1.5">
+          <span className="eyebrow">Regulations</span>
+          <button className="-my-1 rounded p-1 text-ink-2 hover:bg-panel-2 hover:text-ink" title="Collapse the table of contents" aria-label="Collapse the table of contents" onClick={onCollapse}>
+            <PanelLeftClose size={14} />
+          </button>
+        </div>
         {regs.map((r) => (
           <button key={r.id} onClick={() => app.setRegId(r.id)} className={cx("mb-1 flex w-full items-center gap-2 rounded-[6px] border px-2.5 py-1.5 text-left", r.id === app.regId ? "border-ink bg-paper" : "border-transparent hover:bg-panel-2")}>
             <span className="min-w-0 flex-1">
@@ -121,9 +126,6 @@ export function Library({ readerOpen, onToggleReader, onSelectArticle }: { reade
         <span className="eyebrow">Table of contents</span>
         <span className="flex items-center gap-2">
           {filter && <button className="text-[11.5px] text-ink-2 underline" onClick={() => setFilter(null)}>Clear filter</button>}
-          <button className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11.5px] text-ink-2 hover:bg-panel-2 hover:text-ink" title={readerOpen ? "Hide the article text" : "Show the article text"} onClick={onToggleReader}>
-            <BookOpen size={13} /> {readerOpen ? "Hide article" : "Show article"}
-          </button>
         </span>
       </div>
       <div className="scroll min-h-0 flex-1 pb-2">{(children.get(null) ?? []).map((n) => row(n, 0))}</div>
@@ -142,5 +144,16 @@ export function Library({ readerOpen, onToggleReader, onSelectArticle }: { reade
         </div>
       )}
     </>
+  );
+}
+
+/** A collapsed column: a thin strip with the column's name and a button that expands it again. */
+export function CollapsedStrip({ label, onExpand, className }: { label: string; onExpand: () => void; className?: string }) {
+  return (
+    <button onClick={onExpand} title={`Show the ${label.toLowerCase()}`} aria-label={`Show the ${label.toLowerCase()}`}
+      className={cx("group flex w-9 shrink-0 flex-col items-center gap-3 border-r border-line pt-3 text-ink-2 hover:bg-panel-2 hover:text-ink", className)}>
+      <PanelLeftOpen size={15} />
+      <span className="eyebrow whitespace-nowrap group-hover:!text-ink" style={{ writingMode: "vertical-rl" }}>{label}</span>
+    </button>
   );
 }

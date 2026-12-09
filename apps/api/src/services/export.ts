@@ -9,7 +9,7 @@ import ExcelJS from "exceljs";
 import { prisma } from "@hlia/db";
 import { factText, loadContext } from "./context";
 import { openQuestions } from "./review";
-import { buildTree, rowsByArticle, walk, type Letter } from "./tree";
+import { buildTree, rowsByArticle, verifiedArticles, walk, type Letter } from "./tree";
 import { latestVersions, VERDICT } from "./verdict-text";
 
 const INK = "FF240032", PANEL = "FFEDECF0", LINE = "FFD3CCD6", ACCENT = "FFC4A3FE";
@@ -17,7 +17,7 @@ const INK = "FF240032", PANEL = "FFEDECF0", LINE = "FFD3CCD6", ACCENT = "FFC4A3F
 export async function exportWorkbook(regulationId: string): Promise<Buffer> {
   const ctx = await loadContext(regulationId);
   const map = await rowsByArticle(regulationId);
-  const reviews = new Map((await prisma.articleReview.findMany({ where: { regulationId } })).map((r) => [r.regNodeId, r]));
+  const reviews = await verifiedArticles(regulationId);
   const run = await prisma.run.findFirst({ where: { regulationId }, orderBy: { startedAt: "desc" } });
   const wb = new ExcelJS.Workbook();
   wb.creator = "HLIA prototype";
@@ -68,7 +68,7 @@ export async function exportWorkbook(regulationId: string): Promise<Buffer> {
           t.effective, t.ai?.state ?? "", t.ai?.by ?? "", t.ai?.reason ?? "", t.facts.map((f) => `${f.id}: ${f.statement}`).join("\n"),
           t.ai?.confidence ?? "", t.layer === "company" ? t.extra?.nature ?? "" : "", t.layer === "function" && t.extra?.lead ? "yes" : "",
           t.human?.state ?? "", t.human?.by ?? "", t.human?.at ?? "", t.human?.comment ?? "",
-          review?.verifiedBy ?? "", review?.verifiedAt.toISOString() ?? "",
+          review?.by ?? "", review?.at.toISOString() ?? "",
         ]);
       }
     });

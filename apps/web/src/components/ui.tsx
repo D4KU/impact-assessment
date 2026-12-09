@@ -78,15 +78,19 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
 }
 
 /** A "more" button with the actions that are needed rarely. */
-export function Menu({ items, title }: { title: string; items: Array<{ label: string; hint?: string; onClick: () => void }> }) {
+/**
+ * `dot`: something in the menu is due; a dot on the button says so while it is closed.
+ * `align`: the edge of the button the menu lines up with; "left" for a button near the left of its column.
+ */
+export function Menu({ items, title, dot, align = "right" }: { title: string; dot?: boolean; align?: "left" | "right"; items: Array<{ label: string; hint?: string; onClick: () => void }> }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="relative inline-block">
-      <button title={title} onClick={() => setOpen((o) => !o)} className="flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-panel-2 hover:text-ink"><MoreHorizontal size={16} /></button>
+      <button title={title} onClick={() => setOpen((o) => !o)} className="relative flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-panel-2 hover:text-ink"><MoreHorizontal size={16} />{dot && <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-pink" />}</button>
       {open && (
         <>
           <span className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <span className="absolute right-0 top-8 z-40 block w-72 rounded-[6px] border border-ink bg-paper p-1">
+          <span className={cx("absolute top-8 z-40 block w-72 rounded-[6px] border border-ink bg-paper p-1", align === "left" ? "left-0" : "right-0")}>
             {items.map((it) => (
               <button key={it.label} onClick={() => { setOpen(false); it.onClick(); }} className="block w-full rounded px-2 py-1.5 text-left hover:bg-panel-2">
                 <span className="block text-[13px]">{it.label}</span>

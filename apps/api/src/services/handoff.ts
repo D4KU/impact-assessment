@@ -9,7 +9,7 @@ import { loadContext } from "./context";
 import { HttpError } from "./org";
 import { openQuestions } from "./review";
 import type { Actor } from "./access";
-import { buildTree, editedLetters, letterOf, rowsByArticle } from "./tree";
+import { buildTree, editedLetters, letterOf, rowsByArticle, verifiedArticles } from "./tree";
 
 type ArticleRef = { id: string; label: string; title: string };
 type FnItem = ArticleRef & { lead: boolean; reason: string; nature: string; verified: boolean; processes: Array<{ id: string; name: string; reason: string }> };
@@ -20,7 +20,7 @@ export async function buildHandoff(regulationId: string, actor?: Actor) {
   const ctx = await loadContext(regulationId);
   const map = await rowsByArticle(regulationId);
   const edited = await editedLetters(regulationId);
-  const reviewed = new Set((await prisma.articleReview.findMany({ where: { regulationId } })).map((r) => r.regNodeId));
+  const reviewed = new Set((await verifiedArticles(regulationId)).keys());
 
   const functions = new Map<string, { functionId: string; unitId: string; unitName: string; name: string; ownerName: string; items: FnItem[] }>();
   const processes = new Map<string, {

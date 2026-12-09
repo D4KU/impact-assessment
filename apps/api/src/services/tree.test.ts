@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { questionKey } from "@hlia/shared";
 import type { Actor } from "./access";
 import type { Ctx } from "./context";
-import { buildTree, hasOpenQuestion, letterForOwner, letterOf } from "./tree";
+import { buildTree, hasOpenQuestion, letterForOwner, letterOf, verifiedBy } from "./tree";
 
 const question = "Which MDR class does the software have?";
 const answer = `${question}|u1`;
@@ -186,5 +186,18 @@ describe("TOC letters", () => {
   it("shows A for an owner when all of their functions apply", () => {
     const tree = buildTree(twoFunctionContext(new Set()), [companyOk, unitApplies, verdict("f:ra", {}, "applies"), verdict("f:quality", {}, "applies")]);
     expect(letterForOwner(tree, clara)).toBe("A");
+  });
+});
+
+describe("verifiedBy", () => {
+  const at = new Date("2026-12-01T10:00:00Z"), later = new Date("2026-12-02T10:00:00Z");
+  it("a version a person wrote is verified by them", () => {
+    expect(verifiedBy({ by: "David", createdAt: at, decidedBy: null, decidedAt: null })).toEqual({ by: "David", at });
+  });
+  it("a model version a person accepted as a proposal is verified by whoever accepted it", () => {
+    expect(verifiedBy({ by: "model", createdAt: at, decidedBy: "Anita", decidedAt: later })).toEqual({ by: "Anita", at: later });
+  });
+  it("a model version nobody accepted is not verified", () => {
+    expect(verifiedBy({ by: "model", createdAt: at, decidedBy: null, decidedAt: null })).toBeNull();
   });
 });

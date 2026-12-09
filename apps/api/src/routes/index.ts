@@ -170,9 +170,10 @@ api.get("/nodes/:id/verdict-text", h(async (req) => verdictText.getVerdictTexts(
 api.post("/nodes/:id/verdict-text", h(async (req) => verdictText.addVersion(req.params.id, Number(req.body.base), req.body ?? {}, await actorOf(req))));
 // after a person's edit: the model looks at this article again and its text waits as a proposal to confirm or dismiss
 api.post("/nodes/:id/verdict-text/recheck", h(async (req) => verdictText.recheckArticle(req.params.id, await actorOf(req))));
+api.post("/nodes/:id/verdict-text/verify", h(async (req) => verdictText.verifyVersion(req.params.id, await actorOf(req))));
 api.post("/nodes/:id/verdict-text/proposal", h(async (req) => verdictText.decideProposal(req.params.id, req.body.confirm === true, await actorOf(req))));
 api.get("/nodes/:id/trace", h(async (req) => prisma.llmCall.findMany({ where: { regNodeId: req.params.id }, orderBy: { createdAt: "desc" }, take: 12 })));
-api.post("/regulations/:id/verify-clear", leadOnly("verify articles"), h(async (req) => review.verifyAllClear(req.params.id, who(req))));
+api.post("/regulations/:id/verify-clear", leadOnly("verify articles"), h(async (req) => verdictText.verifyAllClear(req.params.id, who(req))));
 
 api.get("/regulations/:id/questions", h(async (req) => review.openQuestions(req.params.id, await actorOf(req))));
 api.post("/regulations/:id/questions/answer", h(async (req) => {

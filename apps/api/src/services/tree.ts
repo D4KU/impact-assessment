@@ -154,16 +154,33 @@ export function letterForOwner(tree: TreeNode, actor: Actor): Letter {
   return "NA";
 }
 
+/** The latest version on each article's stack. */
+async function latestOfEach(regulationId: string) {
+  const rows = await prisma.verdictText.findMany({ where: { regulationId, status: "current" }, orderBy: { version: "desc" } });
+  const out = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) if (!out.has(r.regNodeId)) out.set(r.regNodeId, r);
+  return out;
+}
+
 /** Verdicts a person set: the letter of the latest version of each article whose latest version a person wrote. */
 export async function editedLetters(regulationId: string): Promise<Map<string, Letter>> {
-  const rows = await prisma.verdictText.findMany({ where: { regulationId, status: "current" }, orderBy: { version: "desc" } });
-  const out = new Map<string, Letter>();
-  const seen = new Set<string>();
-  for (const r of rows) {
-    if (seen.has(r.regNodeId)) continue;
-    seen.add(r.regNodeId);
-    if (r.by !== "model") out.set(r.regNodeId, r.letter as Letter);
-  }
+  return new Map([...(await latestOfEach(regulationId))].filter(([, r]) => r.by !== "model").map(([id, r]) => [id, r.letter as Letter]));
+}
+
+/** Who verified a version and when, or null: see verifiedArticles. */
+export function verifiedBy(r: { by: string; createdAt: Date; decidedBy: string | null; decidedAt: Date | null }): { by: string; at: Date } | null {
+  if (r.by !== "model") return { by: r.by, at: r.createdAt };
+  return r.decidedBy && r.decidedAt ? { by: r.decidedBy, at: r.decidedAt } : null;
+}
+
+/**
+ * An article is verified when a person stands behind its latest version: they wrote it (an edit, or taking over the
+ * model's only version as it stands, services/verdict-text.ts verifyVersion), or they accepted it as the model's
+ * proposal.
+ */
+export async function verifiedArticles(regulationId: string): Promise<Map<string, { by: string; at: Date }>> {
+  const out = new Map<string, { by: string; at: Date }>();
+  for (const [id, r] of await latestOfEach(regulationId)) { const v = verifiedBy(r); if (v) out.set(id, v); }
   return out;
 }
 
@@ -171,7 +188,7 @@ export async function editedLetters(regulationId: string): Promise<Map<string, L
 export async function regulationStatus(ctx: Ctx, actor?: Actor) {
   const owner = actor && !actor.lead ? actor : null;
   const map = await rowsByArticle(ctx.regulation.id);
-  const reviews = new Map((await prisma.articleReview.findMany({ where: { regulationId: ctx.regulation.id } })).map((r) => [r.regNodeId, r]));
+  const reviews = await verifiedArticles(ctx.regulation.id);
   const edited = await editedLetters(ctx.regulation.id);
   const articles: Record<string, { letter: Letter; verified: boolean; stale: boolean; question: boolean; changed: boolean; confidence: string | null }> = {};
   const counts = { A: 0, NA: 0, Q: 0, none: 0, verified: 0, stale: 0, total: ctx.assessable.length };

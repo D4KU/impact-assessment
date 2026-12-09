@@ -42,7 +42,8 @@ export function RegulationPanel() {
     <div className="pb-2">
       <RegulationFactsPointer scope={hasScope ? scope : null} />
       <OpenQuestions enabled={hasScope} />
-      {hasScope && (
+      {/* with an article open, the regulation's actions sit in its header (VerdictTab) to save a row */}
+      {hasScope && !app.nodeId && (
         <div className="mt-2 flex min-h-8 items-center gap-2">
           <span className="flex-1" />
           <RunStatus />
@@ -176,7 +177,7 @@ function QuestionCard({ q }: { q: Question }) {
 // ------------------------------------------------------------ run over all articles: one status line
 
 /** At the head of the Check tab, where an answer makes a re-check due; there without the menu. */
-export function RunStatus({ menu = true }: { menu?: boolean }) {
+export function RunStatus({ menu = true, align }: { menu?: boolean; align?: "left" | "right" }) {
   const app = useApp();
   const status = useStatus(app.regId).data;
   const run = status?.run;
@@ -207,20 +208,26 @@ export function RunStatus({ menu = true }: { menu?: boolean }) {
     );
   }
   const checked = c.total - c.none;
+  const due = pending > 0 || outdated;
+  const dueLabel = c.stale || outdated ? `Re-check${pending ? ` ${pending}` : ""} · facts changed` : `Check ${pending} unchecked`;
+  const dueHint = c.stale || outdated ? "Facts changed after these articles were checked" : "Articles that have not been checked yet";
   return (
     <>
       {error ? <span className="max-w-64 truncate text-[12px] text-warn" title={String((error as Error).message ?? error)}>{String((error as Error).message ?? error)}</span>
         : run?.status === "failed" ? <span className="max-w-64 truncate text-[12px] text-warn" title={run.error ?? ""}>Run failed: {run.error}</span> : null}
       {!checked && <Button variant="primary" size="sm" busy={start.isPending} onClick={() => start.mutate("all")}><Play size={12} /> Check all {c.total} articles</Button>}
-      {checked > 0 && (pending > 0 || outdated) && (
-        <Button variant="primary" size="sm" busy={start.isPending} onClick={() => start.mutate("stale")} title={c.stale || outdated ? "Facts changed after these articles were checked" : "Articles that have not been checked yet"}>
-          <RefreshCw size={12} /> {c.stale || outdated ? `Re-check${pending ? ` ${pending}` : ""} · facts changed` : `Check ${pending} unchecked`}
+      {/* the re-check of what is due lives in the menu; without the menu it stays a button of its own */}
+      {start.isPending && <span className="flex items-center gap-1 text-[12px] text-ink-2"><RefreshCw size={12} className="animate-spin" /> Starting…</span>}
+      {checked > 0 && due && !menu && (
+        <Button variant="primary" size="sm" busy={start.isPending} onClick={() => start.mutate("stale")} title={dueHint}>
+          <RefreshCw size={12} /> {dueLabel}
         </Button>
       )}
       {checked > 0 && menu && (
-        <Menu title="More actions for the whole regulation" items={[
+        <Menu title={due ? `More actions for the whole regulation · ${dueLabel}` : "More actions for the whole regulation"} dot={due} align={align} items={[
+          ...(due ? [{ label: dueLabel, hint: `${dueHint}. Runs the model over these articles only.`, onClick: () => start.mutate("stale") }] : []),
           { label: "Check all articles again", hint: "Runs the model over every article. Decisions a person made stay.", onClick: () => start.mutate("all") },
-          { label: "Verify the clear “not applicable”", hint: "Marks as verified every article the model greyed at company level with high confidence. The rest deserve a look each.", onClick: () => bulk.mutate() },
+          { label: "Verify the clear “not applicable”", hint: "Takes over the model's only version of every article it greyed at company level with high confidence, so each counts as verified. The rest deserve a look each.", onClick: () => bulk.mutate() },
         ]} />
       )}
     </>

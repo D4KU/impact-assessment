@@ -16,7 +16,7 @@
 import { prisma, type NodeVerdict, type RegNode } from "@hlia/db";
 import { loadContext, type Ctx } from "./context";
 import { HttpError } from "./org";
-import { buildTree, letterOf, walk, type Letter } from "./tree";
+import { buildTree, letterOf, rowsByArticle, verifiedBy, walk, type Letter } from "./tree";
 import { mayVerify, type Actor } from "./access";
 import { checkArticle } from "./review";
 
@@ -98,6 +98,12 @@ async function sync(ctx: Ctx, node: Pick<RegNode, "id" | "regulationId">, rows: 
   const s = summarize(ctx, rows);
   if (s.letter === "-") return stored;
   const { current, pending, lastModel, editedBy } = splitStack(stored);
+  // the check says what the latest version already says (a person took over the model's version as it stood):
+  // nothing to propose, and a proposal that waits is moot
+  if (editedBy && sameContent(current[0], s)) {
+    if (pending) { await prisma.verdictText.delete({ where: { id: pending.id } }); return prisma.verdictText.findMany({ where: { regNodeId: node.id } }); }
+    return stored;
+  }
   if (lastModel && sameContent(lastModel, s)) {
     // versions stored before confidence was kept: the check they match still states it
     if (lastModel.confidence === null && s.confidence) {
@@ -190,11 +196,11 @@ const stackOf = async (regNodeId: string) => splitStack(await prisma.verdictText
 /** The stack of versions for one article, newest first, with the proposal waiting beside it. */
 export async function getVerdictTexts(regNodeId: string, actor: Actor): Promise<VerdictTexts> {
   const { node, ctx, rows, tree } = await load(regNodeId);
-  const review = await prisma.articleReview.findUnique({ where: { regNodeId } });
   const { current, pending, editedBy } = splitStack(await sync(ctx, node, rows, await isRunning(node.regulationId)));
   return {
     regNodeId, label: node.label, title: node.title, checked: rows.length > 0, letter: current[0] ? (current[0].letter as Letter) : letterOf(tree),
-    verified: review ? { by: review.verifiedBy, at: review.verifiedAt } : null,
+    // verified: a person wrote the latest version or accepted it as the model's proposal
+    verified: current[0] ? verifiedBy(current[0]) : null,
     editedBy, detailsAvailable: !!pending || current[0]?.by === MODEL, canEdit: mayVerify(actor, tree),
     versions: current.map(shape), proposal: pending ? { ...fieldsOf(pending), at: pending.createdAt } : null,
     options: optionsOf(ctx),
@@ -230,6 +236,48 @@ export async function addVersion(regNodeId: string, base: number, input: { lette
     .catch(() => { throw new HttpError(409, "Someone saved a newer version a moment ago. Reload to see it."); });
   await signOff(regNodeId, l.node.regulationId, actor.name);
   return getVerdictTexts(regNodeId, actor);
+}
+
+/**
+ * Verifying an article whose only version the model wrote: the person takes the version over as it stands. It
+ * keeps its number and every value and becomes theirs, so the article counts as verified and runs over the whole
+ * regulation leave it alone, as after an edit. Later checks that say the same thing propose nothing (sync).
+ */
+export async function verifyVersion(regNodeId: string, actor: Actor) {
+  const l = await load(regNodeId);
+  requireEdit(actor, l);
+  const { current, pending } = await stackOf(regNodeId);
+  if (pending) throw new HttpError(409, "A proposal waits on this article. Accept or dismiss it first.");
+  if (current.length !== 1 || current[0].by !== MODEL)
+    throw new HttpError(409, "Only an article whose only version the model wrote can be verified this way. Edit the latest version instead.");
+  await prisma.verdictText.update({ where: { id: current[0].id }, data: { by: actor.name, decidedBy: actor.name, decidedAt: new Date() } });
+  await signOff(regNodeId, l.node.regulationId, actor.name);
+  return getVerdictTexts(regNodeId, actor);
+}
+
+/**
+ * Verifies every clear "does not apply" at once: the person takes over the model's only version, as verifyVersion
+ * does for one article. Articles with more versions, a waiting proposal or a stale row are left for a look each.
+ */
+export async function verifyAllClear(regulationId: string, by: string) {
+  const ctx = await loadContext(regulationId);
+  const map = await rowsByArticle(regulationId);
+  await latestVersions(ctx, map); // stacks are written when read: bring every article's in line first
+  const texts = await prisma.verdictText.findMany({ where: { regulationId, status: { in: ["current", "proposal"] } } });
+  let count = 0;
+  for (const n of ctx.assessable) {
+    const rows = map.get(n.id) ?? [];
+    if (!rows.length || rows.some((r) => r.stale)) continue;
+    const stack = texts.filter((t) => t.regNodeId === n.id);
+    if (stack.length !== 1 || stack[0].status !== "current" || stack[0].by !== MODEL) continue;
+    const company = rows.find((r) => r.key === "company");
+    // only the clear "does not apply" cases with high confidence qualify for bulk verification
+    if (!company || (company.humanState ?? company.aiState) !== "not" || company.confidence !== "high") continue;
+    await prisma.verdictText.update({ where: { id: stack[0].id }, data: { by, decidedBy: by, decidedAt: new Date() } });
+    await signOff(n.id, regulationId, by);
+    count++;
+  }
+  return { verified: count };
 }
 
 /**
