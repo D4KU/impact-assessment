@@ -59,6 +59,12 @@ describe("company_check", () => {
     expect(r.landsIn).toContain("business_units");
   });
 
+  it("quotes the passages it relied on word for word from the article", async () => {
+    const r = await check({ article: PROVIDER_ARTICLE });
+    expect(r.quotes.length).toBeGreaterThan(0);
+    for (const q of r.quotes) expect(PROVIDER_ARTICLE.text).toContain(q);
+  });
+
   it("asks for information when the article addresses a role nothing is known about", async () => {
     const r = await check({ article: DEPLOYER_ARTICLE });
     expect(r.state).toBe("needs_info");

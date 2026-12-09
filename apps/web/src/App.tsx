@@ -38,6 +38,7 @@ export function App() {
   useEffect(() => {
     void qc.invalidateQueries({ queryKey: ["questions", app.regId] });
     void qc.invalidateQueries({ queryKey: ["verdict-text"] });
+    void qc.invalidateQueries({ queryKey: ["highlights"] });
   }, [runState, app.regId, qc]);
 
   return (

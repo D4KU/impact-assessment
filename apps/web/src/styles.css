@@ -36,5 +36,6 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .mono { font-family: var(--font-mono); }
 .scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
 .article-text { white-space: pre-wrap; font-size: 14.5px; line-height: 1.65; }
+.article-text mark { background: #fdf1b8; color: inherit; border-radius: 2px; padding: 0 1px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 .pulse { animation: pulse-dot 1.1s ease-in-out infinite; }

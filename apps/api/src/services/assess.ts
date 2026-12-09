@@ -85,6 +85,10 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
     produced.add(key);
   };
 
+  // the rationale the verdict states now, so the model keeps the words that still hold (services/verdict-text.ts)
+  const latest = await prisma.verdictText.findFirst({ where: { regNodeId: node.id, status: "current" }, orderBy: { version: "desc" }, select: { rationale: true, by: true } });
+  const current = latest?.rationale.trim() ? { text: latest.rationale, by: latest.by === "model" ? "model" as const : "person" as const } : null;
+
   let nature = (existing.find((r) => r.key === "company")?.extra as any)?.nature ?? "obligation";
   const vocabulary = await topicVocabulary(ctx);
 
@@ -103,13 +107,13 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
     const regulationFacts = ctx.regulationFacts.map(ctx.toFactIn);
     // The facts given here decide which rows a changed fact marks stale: keep services/stale-scope.ts in step (guard: llm/prompts/fact-readers.test.ts).
     const cc = await runTask(companyCheck, {
-      regulation: ctx.regulationIn, company: ctx.companyName, article, regulationFacts,
+      regulation: ctx.regulationIn, company: ctx.companyName, article, regulationFacts, current,
       facts: ctx.generalFacts.filter((f) => f.unitId === null).map(ctx.toFactIn),
     }, { regNodeId: node.id }, onReuse);
     nature = cc.nature;
     await write("company", "company", {
       aiState: toState(cc.state), aiReason: cc.reason, citedFactIds: cc.citedFactIds, confidence: cc.confidence,
-      extra: { nature: cc.nature, landsIn: cc.landsIn, addressee: cc.addressee, openQuestions: cleanQuestions(cc.openQuestions, { state: cc.state, max: MAX_QUESTIONS.company, vocabulary }) },
+      extra: { nature: cc.nature, landsIn: cc.landsIn, addressee: cc.addressee, quotes: cc.quotes ?? [], openQuestions: cleanQuestions(cc.openQuestions, { state: cc.state, max: MAX_QUESTIONS.company, vocabulary }) },
     });
 
     if (eff("company") === "applies") {
@@ -129,7 +133,7 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
       if (candidates.length) {
         // Facts given here (a unit's own, plus the company-level ones for the group node) decide what services/stale-scope.ts marks.
         const uc = await runTask(unitCheck, {
-          regulation: ctx.regulationIn, company: ctx.companyName, article, nature: cc.nature, companyReason: cc.reason, regulationFacts,
+          regulation: ctx.regulationIn, company: ctx.companyName, article, nature: cc.nature, companyReason: cc.reason, regulationFacts, current,
           units: candidates.map((u) => ({ unitId: u.id, name: u.name, kind: u.kind, facts: ctx.factsOf(u.id) })),
         }, { regNodeId: node.id }, onReuse);
         await writeUnitRows(candidates, uc);
@@ -150,7 +154,7 @@ export async function assessArticle(ctx: Ctx, node: RegNode, opts: AssessOptions
     if (modelUnits.length) {
       const companyRow = existing.find((r) => r.key === "company");
       const uc = await runTask(unitCheck, {
-        regulation: ctx.regulationIn, company: ctx.companyName, article, nature,
+        regulation: ctx.regulationIn, company: ctx.companyName, article, nature, current,
         companyReason: companyRow?.aiReason ?? "",
         regulationFacts: ctx.regulationFacts.map(ctx.toFactIn),
         units: modelUnits.map((u) => ({ unitId: u.id, name: u.name, kind: u.kind, facts: ctx.factsOf(u.id) })),

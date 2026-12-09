@@ -36,7 +36,22 @@ function ArticleOverview() {
   const running = run?.status === "running";
   const [writing, setWriting] = useState(false);
   const [view, setView] = useState<"verdict" | "details">("verdict");
-  const recheck = useAct(() => post(`${nodePath(app.nodeId!)}/verdict-text/recheck`));
+  const recheck = useAct(() => post<VerdictTexts>(`${nodePath(app.nodeId!)}/verdict-text/recheck`));
+  // a re-check whose result matches what the model last wrote adds nothing: say so, or the button seems dead
+  const [sameNote, setSameNote] = useState<{ nodeId: string; text: string } | null>(null);
+  const runRecheck = () => {
+    const before = q.data;
+    setSameNote(null);
+    recheck.mutate(undefined, {
+      onSuccess: (after) => {
+        if (!before || !after) return;
+        const unchanged = after.versions[0]?.version === before.versions[0]?.version && (after.proposal?.at ?? null) === (before.proposal?.at ?? null);
+        if (!unchanged) return;
+        const lastModel = before.proposal ? "the waiting proposal" : (() => { const m = before.versions.find((x) => x.model); return m ? `v${m.version}` : "its last version"; })();
+        setSameNote({ nodeId: after.regNodeId, text: `The model's check gives the same result as ${lastModel}. Nothing new to propose.` });
+      },
+    });
+  };
   const check = useAct(() => post(`${nodePath(app.nodeId!)}/check`));
 
   if (!app.nodeId) return <Empty title="Select an article">Pick an article or annex in the table of contents to see its final verdict here.</Empty>;
@@ -56,8 +71,22 @@ function ArticleOverview() {
             options={[{ value: "verdict", label: "Verdict" }, { value: "details", label: "Details" }]} />
         )}
         {v.verified && <span className="flex h-7 items-center gap-1 text-[12px] text-ink-2"><ShieldCheck size={13} /> Verified by {v.verified.by}</span>}
+        {/* the model wrote the latest version: the owner of the assessment can run it again for this article alone */}
+        {v.checked && !v.editedBy && me?.lead && (
+          <Button size="sm" variant="ghost" busy={recheck.isPending} disabled={running} onClick={runRecheck}
+            title={running ? "Wait until the current run has finished" : "Runs the model again for this article only"}>
+            <RefreshCw size={12} /> Re-check
+          </Button>
+        )}
       </div>
       <ErrorNote error={check.error ?? recheck.error} />
+      {sameNote?.nodeId === app.nodeId && (
+        <div className="mb-2 flex items-center gap-2 rounded-[6px] border border-line px-2.5 py-1.5 text-[12px] text-ink-2">
+          <RefreshCw size={12} className="shrink-0" />
+          <span className="min-w-0 flex-1">{sameNote.text}</span>
+          <button className="text-ink-3 hover:text-ink" title="Close" onClick={() => setSameNote(null)}><X size={12} /></button>
+        </div>
+      )}
       {details ? <ArticleView /> : (
         <>
           {v.editedBy && v.versions.length > 0 && (
@@ -66,7 +95,7 @@ function ArticleOverview() {
                 {v.editedBy} wrote the latest version, so checks over the whole regulation skip this article{v.proposal ? "" : " and the Details view is closed"}.
                 {v.canEdit ? " Re-check it here: the model's new version arrives as a proposal to confirm or dismiss." : " Someone with edit rights can re-check it here."}
               </span>
-              {v.canEdit && <Button size="sm" busy={recheck.isPending} disabled={running} onClick={() => recheck.mutate()} title={running ? "Wait until the current run has finished" : "Runs the model for this article only"}><RefreshCw size={12} /> Re-check with the model</Button>}
+              {v.canEdit && <Button size="sm" busy={recheck.isPending} disabled={running} onClick={runRecheck} title={running ? "Wait until the current run has finished" : "Runs the model for this article only"}><RefreshCw size={12} /> Re-check with the model</Button>}
             </div>
           )}
           {!v.checked || (!v.versions.length && !v.proposal) ? (
@@ -277,7 +306,11 @@ function VersionForm({ data, base, initial, onClose }: { data: VerdictTexts; bas
 function VersionCard({ data, v, prev, latest, canEdit, open, onToggle }: {
   data: VerdictTexts; v: VerdictVersion; prev?: VerdictVersion; latest: boolean; canEdit: boolean; open: boolean; onToggle: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [edit, setEditing] = useState(false);
+  // a version that is no longer the newest (a re-check or another person's edit put one on top) is read-only:
+  // the form it may have had open is dropped
+  const editing = edit && canEdit;
+  useEffect(() => { if (!canEdit) setEditing(false); }, [canEdit]);
   const app = useApp();
   const changes = useMemo(() => (prev ? countChanges(prev, v) : 0), [prev, v]);
   const startEdit = () => { setEditing(true); if (!open) onToggle(); };

@@ -1,6 +1,6 @@
 import { UnitCheckResult } from "@hlia/shared";
 import type { PromptDef, UnitCheckIn } from "../types";
-import { GROUND_RULES, articleBlock, factsBlock, questionRules, regulationFactsBlock } from "./shared";
+import { CURRENT_RATIONALE_RULES, GROUND_RULES, articleBlock, currentRationaleBlock, factsBlock, questionRules, regulationFactsBlock } from "./shared";
 
 /**
  * S3: layer 1 of the tree. The article concerns the company; which of its units does it concern?
@@ -16,7 +16,7 @@ import { GROUND_RULES, articleBlock, factsBlock, questionRules, regulationFactsB
  */
 export const unitCheck: PromptDef<UnitCheckIn, UnitCheckResult> = {
   task: "unit_check",
-  version: "unit-check@7",
+  version: "unit-check@8",
   reuse: true,
   schema: UnitCheckResult,
   system: `You decide which units of a company one article of a regulation concerns. An earlier step has already established that the article concerns the company, and why.
@@ -42,6 +42,8 @@ Reasons are one or two sentences and name the deciding condition. Confidence is 
 
 ${questionRules("unit")}
 
+${CURRENT_RATIONALE_RULES} A unit's reason is the line that starts with its name.
+
 ${GROUND_RULES}`,
   user: (i) => `Regulation: ${i.regulation.title}
 Company: ${i.company}
@@ -59,5 +61,5 @@ ${articleBlock(i.article)}
 Result of the company-level check for this article: ${i.companyReason}
 Nature of the article: ${i.nature}
 
-Decide for every unit.`,
+${currentRationaleBlock(i.current)}Decide for every unit.`,
 };

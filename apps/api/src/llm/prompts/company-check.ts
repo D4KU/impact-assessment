@@ -1,6 +1,6 @@
 import { CompanyCheckResult } from "@hlia/shared";
 import type { CompanyCheckIn, PromptDef } from "../types";
-import { GROUND_RULES, articleBlock, factsBlock, questionRules, regulationFactsBlock } from "./shared";
+import { CURRENT_RATIONALE_RULES, GROUND_RULES, articleBlock, currentRationaleBlock, factsBlock, questionRules, regulationFactsBlock } from "./shared";
 
 /**
  * S2: layer 0 of the tree, once per article.
@@ -19,7 +19,7 @@ import { GROUND_RULES, articleBlock, factsBlock, questionRules, regulationFactsB
  */
 export const companyCheck: PromptDef<CompanyCheckIn, CompanyCheckResult> = {
   task: "company_check",
-  version: "company-check@5",
+  version: "company-check@7",
   reuse: true,
   schema: CompanyCheckResult,
   system: `You decide whether one article of a regulation concerns one company at all. This is the outermost layer of a layered assessment; business units, functions and processes are decided later by other steps.
@@ -53,7 +53,11 @@ Work in this order.
 
 7. confidence: "high" when the addressee is explicit; "medium" when inferred; "low" when the article mixes addressees and the duty for the company is unclear.
 
+8. quotes: up to three passages of the article text that the decision rests on, most important first: the words that name the addressee or create the duty. Copy each word for word from the article, one sentence or clause at most. Empty when no passage decides it.
+
 ${questionRules("company")}
+
+${CURRENT_RATIONALE_RULES} Your reason is its first part, before any lines that start with a unit's name.
 
 ${GROUND_RULES}`,
   user: (i) => `Regulation: ${i.regulation.title}
@@ -65,5 +69,5 @@ ${factsBlock(i.facts)}
 
 ${articleBlock(i.article)}
 
-Does this article concern ${i.company}?`,
+${currentRationaleBlock(i.current)}Does this article concern ${i.company}?`,
 };

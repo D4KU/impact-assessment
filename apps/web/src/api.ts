@@ -9,6 +9,8 @@ export type Regulation = {
 };
 export type TocNode = { id: string; parentId: string | null; kind: "chapter" | "section" | "article" | "annex"; number: string; label: string; title: string; order: number };
 export type RegNode = TocNode & { text: string; regulationId: string };
+/** Passages of an article the latest model check rested on. */
+export type Highlights = { quotes: string[]; provider: string | null; model: string | null; at: string | null };
 
 export type Source = { type: string; ref?: string; quote?: string; asOf?: string; confidence?: string; question?: string; by?: string };
 export type OrgUnit = { id: string; parentId: string | null; kind: string; name: string; note: string; inScope: boolean; status: string; source: Source; order: number };

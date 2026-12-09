@@ -54,6 +54,18 @@ describe("prompt order for provider prefix caching", () => {
     expect(shared).not.toContain(articleB.text);
   });
 
+  it("S2 and S3 give the verdict's current rationale after the article, and leave the block out when there is none", () => {
+    const current = { text: "Addressed to providers. Royal Philips is a provider.", by: "person" as const };
+    const company = { regulation, company: "Royal Philips", regulationFacts: [fact], facts: [fact], article: articleA };
+    const units = { ...company, nature: "obligation", companyReason: "Addressed to providers.", units: [unit("u:dxr", "Diagnostic X-ray")] };
+    for (const prompt of [companyCheck.user({ ...company, current }), unitCheck.user({ ...units, current })]) {
+      expect(prompt).toContain('<current_rationale by="person">');
+      expect(prompt.indexOf(current.text)).toBeGreaterThan(prompt.indexOf(articleA.text));
+    }
+    expect(companyCheck.user({ ...company, current: null })).not.toContain("<current_rationale");
+    expect(unitCheck.user(units)).not.toContain("<current_rationale");
+  });
+
   it("S4 puts the functions before the article", () => {
     const base = {
       regulation, company: "Royal Philips", nature: "obligation", unitName: "Diagnostic X-ray", unitKind: "unit", forcedFunctionIds: [],

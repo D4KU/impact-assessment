@@ -129,6 +129,7 @@ export const CompanyCheckResult = z.object({
   confidence: Confidence,
   landsIn: z.array(z.enum(["business_units", "group_functions"])),
   openQuestions: z.array(OpenQuestion),
+  quotes: z.array(z.string()).describe("Up to three passages copied word for word from the article text that the decision rests on"),
 });
 export type CompanyCheckResult = z.infer<typeof CompanyCheckResult>;
 

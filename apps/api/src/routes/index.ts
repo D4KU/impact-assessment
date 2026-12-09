@@ -65,6 +65,13 @@ api.get("/nodes/:id", h(async (req) => {
   if (!node) throw new org.HttpError(404, "Unknown article");
   return node;
 }));
+/** The passages of the article the latest company check rested on, and which model gave them. */
+api.get("/nodes/:id/highlights", h(async (req) => {
+  const v = await prisma.nodeVerdict.findUnique({ where: { regNodeId_key: { regNodeId: req.params.id, key: "company" } } });
+  const call = await prisma.llmCall.findFirst({ where: { regNodeId: req.params.id, task: "company_check", ok: true }, orderBy: { createdAt: "desc" }, select: { provider: true, model: true, createdAt: true } });
+  const quotes = v?.aiBy === "model" ? (((v.extra as any)?.quotes ?? []) as unknown[]).filter((q): q is string => typeof q === "string" && q.trim().length > 0) : [];
+  return { quotes, provider: call?.provider ?? null, model: call?.model ?? null, at: v?.updatedAt ?? null };
+}));
 
 // ------------------------------------------------------------ organisation
 api.get("/org", h(async () => org.getOrg()));

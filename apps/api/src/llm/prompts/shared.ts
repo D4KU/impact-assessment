@@ -1,4 +1,4 @@
-import type { ArticleIn, FactIn } from "../types";
+import type { ArticleIn, CurrentRationale, FactIn } from "../types";
 
 /** Rules every step shares. Kept in one place so a change applies to all prompts. */
 export const GROUND_RULES = `Ground rules
@@ -27,6 +27,23 @@ These rules come before the ground rule on "needs_info".
 - Ask for a standing fact about the company or about one unit (for example a device class, or whether the unit does something), never about this article. A question must make sense to someone who has not read the article and must be answerable with a statement. Prefer a question that can be answered with yes or no.
 - ${limit}
 - topic: a short lowercase slug naming the fact asked for, such as "device-class" or "imports-products". Questions about the same fact always share one topic, whatever their wording.`;
+}
+
+/** How to use the rationale the verdict states now, in the steps whose reasons make it up (S2, S3). */
+export const CURRENT_RATIONALE_RULES = `Current rationale
+If a <current_rationale> is given, it is what the article's verdict says now, written by the model or a person. Your reason replaces the part of it that covers what you decide, and a reader compares the two word by word.
+- Where your conclusion and its grounds are the same as there, use its wording for your reason; do not rephrase it.
+- Change only the words the material in this message makes wrong or incomplete.
+- It is not a source of facts: cite only the facts listed to you, and decide from the material, not from the rationale.`;
+
+/** Placed after the article, so the prefix every article shares stays the same (prompt caching). */
+export function currentRationaleBlock(c: CurrentRationale | null | undefined): string {
+  if (!c?.text.trim()) return "";
+  return `<current_rationale by="${c.by}">
+${c.text.trim()}
+</current_rationale>
+
+`;
 }
 
 const MAX_ARTICLE_CHARS = 14000;

@@ -71,8 +71,15 @@ export type RegulationFactsIn = {
   keptFacts: FactIn[];
 };
 
+/**
+ * The rationale the article's verdict states now: the latest version on its stack, by the model or a person.
+ * Given so a new answer keeps the words that still hold and the diff between versions shows only what changed.
+ */
+export type CurrentRationale = { text: string; by: "model" | "person" };
+
 export type CompanyCheckIn = {
   regulation: RegulationIn; company: string; article: ArticleIn;
+  current?: CurrentRationale | null;
   /** how the company falls under this regulation */
   regulationFacts: FactIn[];
   /** company-level facts that hold for every regulation */
@@ -81,6 +88,7 @@ export type CompanyCheckIn = {
 
 export type UnitCheckIn = {
   regulation: RegulationIn; company: string; article: ArticleIn;
+  current?: CurrentRationale | null;
   nature: string; companyReason: string;
   regulationFacts: FactIn[];
   units: Array<{ unitId: string; name: string; kind: string; facts: FactIn[] }>;

@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { get, getUser, nodePath, setUser, type ArticleTree, type Me, type Handoff, type Meta, type Org, type Question, type RegNode, type Regulation, type Scope, type Status, type TocNode, type VerdictTexts } from "./api";
+import { get, getUser, nodePath, setUser, type ArticleTree, type Me, type Handoff, type Highlights, type Meta, type Org, type Question, type RegNode, type Regulation, type Scope, type Status, type TocNode, type VerdictTexts } from "./api";
 
 export type Tab = "org" | "verdict" | "handoff";
 
@@ -42,6 +42,7 @@ export const useMeta = () => useQuery({ queryKey: ["meta"], queryFn: () => get<M
 export const useRegulations = () => useQuery({ queryKey: ["regulations"], queryFn: () => get<Regulation[]>("/regulations") });
 export const useToc = (regId: string) => useQuery({ queryKey: ["toc", regId], queryFn: () => get<TocNode[]>(`/regulations/${regId}/toc`), staleTime: Infinity });
 export const useNode = (id: string | null) => useQuery({ queryKey: ["node", id], queryFn: () => get<RegNode>(nodePath(id!)), enabled: !!id, staleTime: Infinity });
+export const useHighlights = (id: string | null) => useQuery({ queryKey: ["highlights", id], queryFn: () => get<Highlights>(`${nodePath(id!)}/highlights`), enabled: !!id });
 export const useOrg = () => useQuery({ queryKey: ["org"], queryFn: () => get<Org>("/org") });
 export const useScope = (regId: string) => useQuery({ queryKey: ["scope", regId], queryFn: () => get<Scope>(`/regulations/${regId}/scope`) });
 /** Polls once a second while a run is in progress, so verdicts tick into the table of contents. */

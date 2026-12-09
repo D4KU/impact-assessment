@@ -9,7 +9,29 @@ const DUTY = /\b(providers?|deployers?|importers?|distributors?|operators?|manuf
 /** Titles and section headings that are about public bodies. */
 const PUBLIC_SUBJECT = /notifying authorit|notified bod|conformity assessment bodies|\bai office\b|\bboard\b|advisory forum|scientific panel|competent authorit|market surveillance|union safeguard|mutual assistance|testing support|\bcommission\b|member states|pool of experts|powers? (of|to)|data protection supervisor|union institutions/i;
 
+type Decision = Omit<CompanyCheckResult, "quotes">;
+
 export function companyCheck(i: CompanyCheckIn): CompanyCheckResult {
+  const d = decide(i);
+  return { ...d, quotes: quotesFor(i, d) };
+}
+
+/**
+ * The passages a reader would point at: sentences that put a duty on a company role, or that name the addressee.
+ * Copied from the article as they stand, so the UI can find them again.
+ */
+function quotesFor(i: CompanyCheckIn, d: Decision): string[] {
+  const sentences = i.article.text.split(/(?<=[.;:])\s+|\n+/).map((s) => s.trim()).filter((s) => s.length > 20);
+  const terms = d.addressee.split(/,\s*|\s+and\s+/).map((t) => t.trim().replace(/s$/, "")).filter((t) => t.length > 3);
+  const named = (s: string) => terms.some((t) => roleRegex(t).test(s));
+  const duty = (s: string) => new RegExp(DUTY.source, "i").test(s);
+  const picked = d.nature === "scope_or_definition" || d.nature === "final_provision"
+    ? sentences.slice(0, 1)
+    : [...sentences.filter((s) => duty(s) && named(s)), ...sentences.filter((s) => duty(s) || named(s))];
+  return [...new Set(picked)].slice(0, 3).map((s) => (s.length > 300 ? s.slice(0, 300) : s));
+}
+
+function decide(i: CompanyCheckIn): Decision {
   const { article, company } = i;
   const roles = rolesFrom(i.regulation.title, i.regulationFacts);
   const text = `${article.title}\n${article.text}`;
@@ -41,7 +63,7 @@ export function companyCheck(i: CompanyCheckIn): CompanyCheckResult {
         openQuestions: [{ question: `Does ${company} develop general-purpose AI models or place them on the market?`, topic: "develops-gpai", askFunction: "Responsible AI Office" }] };
   }
 
-  let nature: CompanyCheckResult["nature"];
+  let nature: Decision["nature"];
   if (/^(subject matter|scope|definitions?)\b|subject matter and scope/.test(title)) nature = "scope_or_definition";
   else if (/entry into force|amendments? to|^repeal|exercise of the delegation|committee procedure|evaluation and review/.test(title)) nature = "final_provision";
   else if (publicFocus && duty < 2) nature = "procedure_of_others";
@@ -62,7 +84,7 @@ export function companyCheck(i: CompanyCheckIn): CompanyCheckResult {
   const unknown = addressed.filter((r) => r.state === "unknown");
   const names = (rs: MockRole[]) => rs.map((r) => `${r.name}s`).join(", ");
   const groupTopics = topicHits(article.title, article.text).filter((h) => h.topic.group);
-  const none: CompanyCheckResult = {
+  const none: Decision = {
     addressee: names(addressed), nature, state: "does_not_apply", reason: "", citedFactIds: [],
     confidence: "medium", landsIn: [], openQuestions: [],
   };
@@ -84,7 +106,7 @@ export function companyCheck(i: CompanyCheckIn): CompanyCheckResult {
         : `Mainly organises the work of public bodies; ${names(addressed)} are mentioned in passing. No duty for ${company} was recognised.` };
   }
   if (held.length) {
-    const landsIn: CompanyCheckResult["landsIn"] = [];
+    const landsIn: Decision["landsIn"] = [];
     if (held.some((r) => r.viaUnits)) landsIn.push("business_units");
     if (held.some((r) => r.viaGroup) || groupTopics.length) landsIn.push("group_functions");
     const where = (r: MockRole) => {
