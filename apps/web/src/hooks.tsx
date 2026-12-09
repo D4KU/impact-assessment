@@ -10,9 +10,9 @@ type AppState = {
   tab: Tab; setTab: (t: Tab) => void;
   /** whether the article text is shown; starts closed, as nothing is picked yet */
   readerOpen: boolean; setReaderOpen: (open: boolean) => void;
-  /** opens an article in the reader and in the Check tab */
+  /** opens an article in the reader and in the Details tab */
   openArticle: (id: string) => void;
-  /** regulation whose facts the Organisation tab should scroll to; set by the pointer line in the Check tab */
+  /** regulation whose facts the Organisation tab should scroll to; set by the pointer line in the Details tab */
   orgFocus: string | null; setOrgFocus: (id: string | null) => void;
   /** the acting person (no login in the prototype: chosen in the top bar) */
   userId: string; setUserId: (id: string) => void;

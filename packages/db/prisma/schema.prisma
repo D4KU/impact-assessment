@@ -169,17 +169,26 @@ model ArticleReview {
   verifiedAt   DateTime @default(now())
 }
 
-// The final verdict text of one article, as a stack of versions. Version 1 is the model's proposal, built from the
-// check the way the export writes it. A person never changes a version: an edit adds the next one. When the check
-// changes, its new proposal is added on top as well, so the history stays complete.
+// The final verdict of one article as the export writes it (rationale, functional areas, processes), kept as a stack
+// of versions. A version is never changed: a person's edit adds the next one. When the check behind the article
+// changes, the model's new version goes on top, unless a person wrote the latest version: then it waits as a proposal
+// (no version number) until someone with edit rights confirms it (it becomes the next version) or dismisses it.
+// A model version counts for the export only once a person confirmed it; a person's version counts as written.
 model VerdictText {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   regulationId String
   regNodeId    String
-  version      Int
-  text         String
+  version      Int? // null while a proposal waits or after it was dismissed
+  status       String    @default("current") // current | proposal | dismissed
+  letter       String    @default("-") // the check's verdict when the version was written: A | NA | ? | -
+  rationale    String    @default("")
+  functions    String[] // functional areas
+  processes    String[] // processes impacted, with their SOPs in brackets
+  confidence   String? // the model's confidence at company level; model versions only
   by           String // "model" or the name of the person who wrote it
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
+  decidedBy    String? // who confirmed a model version or proposal, or dismissed a proposal
+  decidedAt    DateTime?
 
   @@unique([regNodeId, version])
   @@index([regulationId])

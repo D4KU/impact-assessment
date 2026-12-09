@@ -2,13 +2,16 @@
  * Excel export. Sheet 1 keeps the layout of the customer's manual file (seven columns, chapter and section rows),
  * so it can replace that file. The other sheets add what the manual file lacks.
  * Only the layout is taken from the customer's template; every value comes from this assessment.
+ * On sheet 1, verdict, rationale, functional areas and processes come from the latest confirmed version of each
+ * article's verdict (Overview tab): a person's version, or a model version someone confirmed. A model version nobody
+ * confirmed is passed over; an article without any confirmed version says so instead.
  */
 import ExcelJS from "exceljs";
 import { prisma } from "@hlia/db";
 import { factText, loadContext } from "./context";
 import { openQuestions } from "./review";
-import { buildTree, letterOf, rowsByArticle, walk } from "./tree";
-import { summarize, VERDICT } from "./verdict-text";
+import { buildTree, rowsByArticle, walk, type Letter } from "./tree";
+import { confirmedVersions, VERDICT } from "./verdict-text";
 
 const INK = "FF240032", PANEL = "FFEDECF0", LINE = "FFD3CCD6", ACCENT = "FFC4A3FE";
 
@@ -20,13 +23,14 @@ export async function exportWorkbook(regulationId: string): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "HLIA prototype";
   const scope = ctx.scopeName || ctx.companyName;
+  const confirmed = await confirmedVersions(ctx, map);
 
   // ------------------------------------------------------------ sheet 1: the customer's layout
   const ws = wb.addWorksheet("Impact Assessment", { views: [{ state: "frozen", ySplit: 3 }] });
   ws.columns = [{ width: 20 }, { width: 50 }, { width: 16 }, { width: 7 }, { width: 60 }, { width: 30 }, { width: 58 }];
   ws.addRow([`DATE: ${new Date().toISOString().slice(0, 10)}`, `${ctx.regulation.title}\nInitial Impact Assessment\nLink to text - ${ctx.regulation.sourceUrl}`]);
   ws.mergeCells("B1:G1");
-  ws.addRow(["", `Company: ${ctx.companyName}. Scope: ${scope}. Model: ${run ? `${run.provider} / ${run.model}` : "not run"}. Verified articles: ${reviews.size} of ${ctx.assessable.length}.`]);
+  ws.addRow(["", `Company: ${ctx.companyName}. Scope: ${scope}. Model: ${run ? `${run.provider} / ${run.model}` : "not run"}. Verified articles: ${reviews.size} of ${ctx.assessable.length}. Confirmed verdicts: ${confirmed.size} of ${ctx.assessable.length}.`]);
   ws.mergeCells("B2:G2");
   ws.addRow([`Article / Annex in ${ctx.regulation.shortTitle}`, "Article/Annex Title", `Applicable to ${scope}?`, "", "Applicability Rationale", "Functional Area(s)", "Link to Relevant Process Impacted (as applicable)"]);
   ws.mergeCells("C3:D3");
@@ -56,7 +60,6 @@ export async function exportWorkbook(regulationId: string): Promise<Buffer> {
     }
     const rows = map.get(n.id) ?? [];
     const tree = buildTree(ctx, rows);
-    const letter = letterOf(tree);
     const review = reviews.get(n.id);
     walk(tree, (t, parents) => {
       if (rows.length && !t.blocked && (t.ai || t.human)) {
@@ -69,9 +72,12 @@ export async function exportWorkbook(regulationId: string): Promise<Buffer> {
         ]);
       }
     });
-    const { rationale, functions, processes } = summarize(ctx, rows);
-    const row = ws.addRow([n.label, n.title, VERDICT[letter], letter === "-" ? "" : letter, rationale, functions.join("\n"), processes.join("\n")]);
-    if (letter === "NA") row.eachCell((c) => { c.font = { color: { argb: "FF7A6B80" } }; });
+    // only what a person wrote or confirmed goes into the file; a model version nobody confirmed is passed over
+    const v = confirmed.get(n.id);
+    const row = v
+      ? ws.addRow([n.label, n.title, VERDICT[v.letter as Letter] ?? v.letter, v.letter === "-" ? "" : v.letter, v.rationale, v.functions.join("\n"), v.processes.join("\n")])
+      : ws.addRow([n.label, n.title, "", "", rows.length ? "No confirmed verdict yet." : "Not checked.", "", ""]);
+    if (!v || v.letter === "NA") row.eachCell((c) => { c.font = { color: { argb: "FF7A6B80" } }; });
   }
   for (const sheet of [ws, detail]) {
     sheet.eachRow((row) => row.eachCell((c) => {

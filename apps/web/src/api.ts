@@ -30,7 +30,11 @@ export type RegulationFact = { id: string; statement: string; articleRef: string
 export type Scope = { none?: true; regulationId: string; provider: string; model: string; createdBy: string; createdAt: string; outdated: boolean; facts: RegulationFact[] };
 
 export type Run = { id: string; status: "running" | "paused" | "done" | "failed"; mode: string; total: number; done: number; provider: string; model: string; error: string | null };
-export type ArticleStatus = { letter: Letter; verified: boolean; stale: boolean; question: boolean; changed: boolean; confidence: string | null };
+export type ArticleStatus = {
+  letter: Letter; verified: boolean; stale: boolean; question: boolean; changed: boolean; confidence: string | null;
+  /** a person wrote the latest verdict text: runs over the whole regulation skip the article */
+  edited: boolean;
+};
 export type Status = {
   articles: Record<string, ArticleStatus>;
   counts: { A: number; NA: number; Q: number; none: number; verified: number; stale: number; total: number } | null;
@@ -50,9 +54,23 @@ export type TreeNode = {
 };
 export type ArticleTree = { regNodeId: string; label: string; title: string; checked: boolean; stale: boolean; verified: { by: string; at: string } | null; canVerify: boolean; tree: TreeNode };
 
-/** The final verdict text of an article, newest version first. Only the newest can be edited, and an edit adds a version. */
-export type VerdictVersion = { version: number; text: string; by: string; model: boolean; at: string };
-export type VerdictTexts = { regNodeId: string; label: string; title: string; checked: boolean; letter: Letter; canEdit: boolean; verified: { by: string; at: string } | null; versions: VerdictVersion[] };
+/**
+ * The final verdict of an article (rationale, functional areas, processes), newest version first. Only the newest
+ * can be edited, and an edit adds a version. A model version counts for the export once someone confirmed it. After
+ * a person's edit, the model's next version waits as a proposal until it is confirmed or dismissed.
+ */
+export type VerdictFields = { rationale: string; functions: string[]; processes: string[] };
+export type VerdictVersion = VerdictFields & {
+  version: number; letter: Letter; by: string; model: boolean; confidence: string | null; at: string;
+  confirmed: boolean; confirmedBy: string | null; confirmedAt: string | null;
+};
+export type VerdictProposal = VerdictFields & { letter: Letter; confidence: string | null; at: string };
+export type VerdictTexts = {
+  regNodeId: string; label: string; title: string; checked: boolean; letter: Letter; verified: { by: string; at: string } | null;
+  editedBy: string | null; canEdit: boolean; versions: VerdictVersion[]; proposal: VerdictProposal | null;
+  /** what the dropdowns offer: the functions of the units assessed and the process catalogue */
+  options: { functions: string[]; processes: string[] };
+};
 
 export type Question = { id: string; question: string; topic: string | null; askFunction: string | null; unitId: string | null; unitName: string; articles: Array<{ id: string; label: string }>; answer: { factId: string; statement: string } | null };
 

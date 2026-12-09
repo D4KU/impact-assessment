@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Check, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { BookOpen, Check, ChevronDown, ChevronRight, Pencil, RefreshCw } from "lucide-react";
 import type { ArticleStatus, Letter, TocNode } from "../api";
 import { useApp, useRegulations, useStatus, useToc } from "../hooks";
 import { cx } from "./ui";
@@ -69,6 +69,7 @@ export function Library({ readerOpen, onToggleReader, onSelectArticle }: { reade
           style={{ paddingLeft: 12 + depth * 12 }}>
           <span className="w-[62px] shrink-0 whitespace-nowrap">{n.label.replace("Article", "Art.")}</span>
           <span className="min-w-0 flex-1 truncate">{n.title}</span>
+          {s?.edited && <span className="shrink-0 text-ink-2" title="A person edited the verdict text last: runs over the whole regulation skip this article"><Pencil size={10} /></span>}
           {s?.stale && <RefreshCw size={10} className="shrink-0 text-warn" />}
           {s?.question && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lav" title="Open question" />}
           {s?.verified && <Check size={12} className="shrink-0 text-ink" />}

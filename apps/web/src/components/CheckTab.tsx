@@ -5,7 +5,7 @@ import { get, nodePath, post, type ArticleTree, type LlmCall, type Question, typ
 import { useAct, useApp, useArticleTree, useMe, useOrg, useQuestions, useRegulations, useScope, useStatus } from "../hooks";
 import { Button, Chip, cx, Empty, ErrorNote, Menu, Modal, Spinner, StateMark } from "./ui";
 
-/** Tab 3: the layered check, the detail behind the Verdicts tab. Company first, then business units, functions and processes, as a tree a person can correct. */
+/** Tab 3, Details: the layered check behind the Overview tab. Company first, then business units, functions and processes, as a tree a person can correct. */
 export function CheckTab() {
   const app = useApp();
   const org = useOrg().data;
@@ -191,7 +191,7 @@ function QuestionCard({ q }: { q: Question }) {
 
 // ------------------------------------------------------------ run over all articles: one status line
 
-/** In the Check tab, where an answer makes a re-check due; there without the menu. */
+/** In the Details tab, where an answer makes a re-check due; there without the menu. */
 export function RunStatus({ menu = true }: { menu?: boolean }) {
   const app = useApp();
   const status = useStatus(app.regId).data;
@@ -208,7 +208,8 @@ export function RunStatus({ menu = true }: { menu?: boolean }) {
 
   const active = run && (run.status === "running" || run.status === "paused");
   // an article can be stale and unchecked at once (an answer waiting for a re-check): count it once
-  const pending = Object.values(status?.articles ?? {}).filter((a) => a.stale || a.letter === "-").length;
+  // an article whose verdict text a person edited last is left out of runs: it is re-checked on its own
+  const pending = Object.values(status?.articles ?? {}).filter((a) => !a.edited && (a.stale || a.letter === "-")).length;
   if (active) {
     const pct = run.total ? Math.round((100 * run.done) / run.total) : 0;
     return (

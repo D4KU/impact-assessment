@@ -129,7 +129,11 @@ api.get("/regulations/:id/status", h(async (req) => {
   const hasOrg = await prisma.orgUnit.count({ where: { kind: "company" } });
   if (!hasOrg) return { articles: {}, counts: null, run };
   const ctx = await loadContext(req.params.id);
-  return { ...(await regulationStatus(ctx, await actorOf(req))), run };
+  const status = await regulationStatus(ctx, await actorOf(req));
+  // a person wrote the latest verdict text of these articles: runs over the whole regulation leave them alone
+  const edited = await verdictText.editedArticles(req.params.id);
+  const articles = Object.fromEntries(Object.entries(status.articles).map(([id, a]) => [id, { ...a, edited: edited.has(id) }]));
+  return { ...status, articles, run };
 }));
 api.post("/regulations/:id/runs", leadOnly("start the check"), h(async (req) => runs.startRun(req.params.id, req.body.mode === "stale" ? "stale" : "all", who(req))));
 api.post("/runs/:id/pause", leadOnly("pause the check"), h(async (req) => runs.pauseRun(req.params.id)));
@@ -154,9 +158,14 @@ api.post("/nodes/:id/verify", h(async (req) => {
   const a = await actorOf(req);
   return review.verifyArticle(req.params.id, a.name, req.body.verified !== false, a);
 }));
-// the final verdict text of an article, as a stack of versions; an edit adds a version on top of the latest
+// the final verdict of an article (rationale, functional areas, processes) as a stack of versions; an edit adds a version
 api.get("/nodes/:id/verdict-text", h(async (req) => verdictText.getVerdictTexts(req.params.id, await actorOf(req))));
-api.post("/nodes/:id/verdict-text", h(async (req) => verdictText.addVersion(req.params.id, Number(req.body.base), String(req.body.text ?? ""), await actorOf(req))));
+api.post("/nodes/:id/verdict-text", h(async (req) => verdictText.addVersion(req.params.id, Number(req.body.base), req.body ?? {}, await actorOf(req))));
+// a version the model wrote counts for the export once someone with edit rights confirmed it
+api.post("/nodes/:id/verdict-text/confirm", h(async (req) => verdictText.confirmVersion(req.params.id, Number(req.body.version), await actorOf(req))));
+// after a person's edit: the model looks at this article again and its text waits as a proposal to confirm or dismiss
+api.post("/nodes/:id/verdict-text/recheck", h(async (req) => verdictText.recheckArticle(req.params.id, await actorOf(req))));
+api.post("/nodes/:id/verdict-text/proposal", h(async (req) => verdictText.decideProposal(req.params.id, req.body.confirm === true, await actorOf(req))));
 api.get("/nodes/:id/trace", h(async (req) => prisma.llmCall.findMany({ where: { regNodeId: req.params.id }, orderBy: { createdAt: "desc" }, take: 12 })));
 api.post("/regulations/:id/verify-clear", leadOnly("verify articles"), h(async (req) => review.verifyAllClear(req.params.id, who(req))));
 

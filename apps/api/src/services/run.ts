@@ -11,15 +11,22 @@ import { assessArticle } from "./assess";
 import { loadContext, type Ctx } from "./context";
 import { assertReady, HttpError } from "./org";
 import { deriveRegulationFacts, getScope } from "./scope";
+import { editedArticles } from "./verdict-text";
 
 const loops = new Set<string>();
 
+/**
+ * The articles a run checks. Articles whose latest verdict text a person wrote are left out: re-checking them is a
+ * deliberate step on the article itself, and its result waits as a proposal (services/verdict-text.ts).
+ */
 async function targetsOf(ctx: Ctx, mode: string, done: number): Promise<RegNode[]> {
-  if (mode !== "stale") return ctx.assessable.slice(done);
+  const edited = await editedArticles(ctx.regulation.id);
+  const open = ctx.assessable.filter((n) => !edited.has(n.id));
+  if (mode !== "stale") return open.slice(done);
   const rows = await prisma.nodeVerdict.findMany({ where: { regulationId: ctx.regulation.id }, select: { regNodeId: true, stale: true } });
   const has = new Set(rows.map((r) => r.regNodeId));
   const stale = new Set(rows.filter((r) => r.stale).map((r) => r.regNodeId));
-  return ctx.assessable.filter((n) => stale.has(n.id) || !has.has(n.id));
+  return open.filter((n) => stale.has(n.id) || !has.has(n.id));
 }
 
 export async function latestRun(regulationId: string) {
@@ -41,7 +48,7 @@ export async function startRun(regulationId: string, mode: "all" | "stale", by =
   const targets = await targetsOf(ctx, mode, 0);
   // the facts were read again and say the same as before: nothing rests on anything new
   if (!targets.length && derive) return null;
-  if (!targets.length) throw new HttpError(409, "Nothing to check: every article is up to date.");
+  if (!targets.length) throw new HttpError(409, "Nothing to check: every article is up to date, apart from any whose verdict a person edited. Re-check those one by one in the Overview tab.");
   const p = getProvider();
   const run = await prisma.run.create({
     data: { regulationId, status: "running", mode, total: targets.length, provider: p.name, model: modelLabel(CHECK_TASKS), startedBy: by },
